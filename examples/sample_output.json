@@ -1,0 +1,386 @@
+{
+  "feature": "Checkout payment",
+  "engine": "demo",
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "title": "Successful payment with a valid card",
+      "type": "functional",
+      "priority": "High",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Add an item and proceed to checkout",
+        "Enter valid payment details",
+        "Confirm payment"
+      ],
+      "test_data": "Test card 4242 4242 4242 4242",
+      "expected_result": "Payment succeeds, order is confirmed and a receipt is issued.",
+      "tags": [
+        "checkout-payment",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-002",
+      "title": "Declined card shows a recoverable error",
+      "type": "negative",
+      "priority": "High",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Proceed to checkout",
+        "Enter a card that will be declined",
+        "Confirm payment"
+      ],
+      "test_data": "Decline test card",
+      "expected_result": "User sees a clear decline message, is not charged, and can retry with another method.",
+      "tags": [
+        "checkout-payment",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-003",
+      "title": "Double-submit does not create a duplicate charge",
+      "type": "boundary",
+      "priority": "High",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Proceed to checkout",
+        "Submit payment twice in quick succession (double-click / refresh)"
+      ],
+      "test_data": "Valid test card",
+      "expected_result": "Only one charge and one order are created (idempotency).",
+      "tags": [
+        "checkout-payment",
+        "boundary"
+      ]
+    },
+    {
+      "id": "TC-004",
+      "title": "Amount tampering in the request is rejected",
+      "type": "security",
+      "priority": "High",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Intercept the payment request",
+        "Modify the amount to a lower value",
+        "Send the request"
+      ],
+      "test_data": "Tampered amount",
+      "expected_result": "Server recalculates the amount and rejects or corrects the tampered value.",
+      "tags": [
+        "checkout-payment",
+        "security"
+      ]
+    },
+    {
+      "id": "TC-005",
+      "title": "Checkout total includes taxes and delivery correctly",
+      "type": "functional",
+      "priority": "High",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Add items with known prices",
+        "Proceed to checkout",
+        "Compare subtotal, tax, delivery and total"
+      ],
+      "test_data": "Items with known prices/tax rates",
+      "expected_result": "All amounts are calculated correctly to 2 decimal places.",
+      "tags": [
+        "checkout-payment",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-006",
+      "title": "Cart quantity cannot go below 1 or above stock",
+      "type": "boundary",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Add an item to the cart",
+        "Decrease quantity to 0",
+        "Increase quantity beyond available stock"
+      ],
+      "test_data": "Item with limited stock",
+      "expected_result": "Quantity is clamped/validated and the user is informed.",
+      "tags": [
+        "checkout-payment",
+        "boundary"
+      ]
+    },
+    {
+      "id": "TC-007",
+      "title": "Cart persists after login",
+      "type": "functional",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Add items as a guest",
+        "Log in",
+        "Open the cart"
+      ],
+      "test_data": "Guest cart items",
+      "expected_result": "Guest items are merged into the account cart without duplication.",
+      "tags": [
+        "checkout-payment",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-008",
+      "title": "Verify: Valid card payment confirms the order and issues a receipt",
+      "type": "functional",
+      "priority": "High",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Navigate to the Checkout payment feature",
+        "Perform the action described in the requirement",
+        "Observe the result"
+      ],
+      "test_data": "Valid, representative data",
+      "expected_result": "The behaviour matches the requirement: Valid card payment confirms the order and issues a receipt.",
+      "tags": [
+        "checkout-payment",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-009",
+      "title": "Invalid input is rejected - Valid card payment confirms the order and issues a receipt",
+      "type": "negative",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Navigate to the Checkout payment feature",
+        "Provide invalid or incomplete input",
+        "Submit"
+      ],
+      "test_data": "Invalid / missing values",
+      "expected_result": "Input is rejected with a clear, specific error and no partial data is saved.",
+      "tags": [
+        "checkout-payment",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-010",
+      "title": "Boundary values - Valid card payment confirms the order and issues a receipt",
+      "type": "boundary",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Enter the minimum allowed value and submit",
+        "Enter the maximum allowed value and submit",
+        "Enter one step beyond each limit and submit"
+      ],
+      "test_data": "Min, max, min-1, max+1 values",
+      "expected_result": "Min/max are accepted; out-of-range values are rejected with a clear message.",
+      "tags": [
+        "checkout-payment",
+        "boundary"
+      ]
+    },
+    {
+      "id": "TC-011",
+      "title": "Verify: Declined card shows an error and does not create an order",
+      "type": "functional",
+      "priority": "High",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Navigate to the Checkout payment feature",
+        "Perform the action described in the requirement",
+        "Observe the result"
+      ],
+      "test_data": "Valid, representative data",
+      "expected_result": "The behaviour matches the requirement: Declined card shows an error and does not create an order.",
+      "tags": [
+        "checkout-payment",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-012",
+      "title": "Invalid input is rejected - Declined card shows an error and does not create an order",
+      "type": "negative",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Navigate to the Checkout payment feature",
+        "Provide invalid or incomplete input",
+        "Submit"
+      ],
+      "test_data": "Invalid / missing values",
+      "expected_result": "Input is rejected with a clear, specific error and no partial data is saved.",
+      "tags": [
+        "checkout-payment",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-013",
+      "title": "Boundary values - Declined card shows an error and does not create an order",
+      "type": "boundary",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Enter the minimum allowed value and submit",
+        "Enter the maximum allowed value and submit",
+        "Enter one step beyond each limit and submit"
+      ],
+      "test_data": "Min, max, min-1, max+1 values",
+      "expected_result": "Min/max are accepted; out-of-range values are rejected with a clear message.",
+      "tags": [
+        "checkout-payment",
+        "boundary"
+      ]
+    },
+    {
+      "id": "TC-014",
+      "title": "Verify: Checkout total includes taxes and delivery correctly",
+      "type": "functional",
+      "priority": "High",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Navigate to the Checkout payment feature",
+        "Perform the action described in the requirement",
+        "Observe the result"
+      ],
+      "test_data": "Valid, representative data",
+      "expected_result": "The behaviour matches the requirement: Checkout total includes taxes and delivery correctly.",
+      "tags": [
+        "checkout-payment",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-015",
+      "title": "Invalid input is rejected - Checkout total includes taxes and delivery correctly",
+      "type": "negative",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Navigate to the Checkout payment feature",
+        "Provide invalid or incomplete input",
+        "Submit"
+      ],
+      "test_data": "Invalid / missing values",
+      "expected_result": "Input is rejected with a clear, specific error and no partial data is saved.",
+      "tags": [
+        "checkout-payment",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-016",
+      "title": "Boundary values - Checkout total includes taxes and delivery correctly",
+      "type": "boundary",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Enter the minimum allowed value and submit",
+        "Enter the maximum allowed value and submit",
+        "Enter one step beyond each limit and submit"
+      ],
+      "test_data": "Min, max, min-1, max+1 values",
+      "expected_result": "Min/max are accepted; out-of-range values are rejected with a clear message.",
+      "tags": [
+        "checkout-payment",
+        "boundary"
+      ]
+    },
+    {
+      "id": "TC-017",
+      "title": "Checkout payment UI states (loading, empty, error, success)",
+      "type": "ui",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Open the feature on a slow connection",
+        "Trigger empty, error and success states in turn"
+      ],
+      "test_data": "Throttled network / empty dataset",
+      "expected_result": "Each state is shown clearly, layout does not break, and actions remain usable.",
+      "tags": [
+        "checkout-payment",
+        "ui"
+      ]
+    },
+    {
+      "id": "TC-018",
+      "title": "Checkout payment API contract and status codes",
+      "type": "api",
+      "priority": "High",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Send a valid request and inspect the response schema",
+        "Send malformed/missing-field requests",
+        "Send a request without authentication"
+      ],
+      "test_data": "Valid payload, malformed payload, no token",
+      "expected_result": "Valid request returns 2xx with the documented schema; invalid returns 4xx with a useful error body; unauthenticated returns 401/403.",
+      "tags": [
+        "checkout-payment",
+        "api"
+      ]
+    },
+    {
+      "id": "TC-019",
+      "title": "Checkout payment responds within the agreed budget under load",
+      "type": "performance",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Measure response time for the main action",
+        "Repeat under expected peak concurrent users"
+      ],
+      "test_data": "Peak-load test data",
+      "expected_result": "p95 response time stays within the agreed budget with no error-rate increase.",
+      "tags": [
+        "checkout-payment",
+        "performance"
+      ]
+    },
+    {
+      "id": "TC-020",
+      "title": "Checkout payment is keyboard- and screen-reader accessible",
+      "type": "accessibility",
+      "priority": "Medium",
+      "preconditions": "User is on the Checkout payment feature with test data available.",
+      "steps": [
+        "Complete the main flow using only the keyboard",
+        "Repeat with a screen reader",
+        "Check focus order, labels and colour contrast"
+      ],
+      "test_data": "Keyboard only / screen reader",
+      "expected_result": "All actions are reachable and labelled; focus is visible; contrast meets WCAG AA.",
+      "tags": [
+        "checkout-payment",
+        "accessibility"
+      ]
+    }
+  ],
+  "coverage": {
+    "total": 20,
+    "by_type": {
+      "functional": 6,
+      "negative": 4,
+      "boundary": 5,
+      "security": 1,
+      "ui": 1,
+      "api": 1,
+      "performance": 1,
+      "accessibility": 1
+    },
+    "by_priority": {
+      "High": 9,
+      "Medium": 11
+    },
+    "acceptance_criteria_considered": 4
+  },
+  "risks_and_gaps": [
+    "Permissions/roles are not mentioned - confirm who may perform this action.",
+    "No limits (length, quantity, size) specified - boundary cases use assumed limits."
+  ],
+  "warning": null
+}

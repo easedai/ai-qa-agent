@@ -1,0 +1,188 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const ALL_TYPES = ["functional", "negative", "boundary", "ui", "api", "security", "performance", "accessibility"];
+let current = { feature: "", test_cases: [] };
+
+const SAMPLE = {
+  feature: "Checkout payment",
+  requirement:
+    "As a customer, I want to pay for my cart by card at checkout so that my order is confirmed. " +
+    "The total must include taxes and delivery. Payment errors must be shown clearly.",
+  criteria: [
+    "Valid card payment confirms the order and issues a receipt",
+    "Declined card shows an error and does not create an order",
+    "Checkout total includes taxes and delivery correctly",
+    "Submitting payment twice does not charge the customer twice",
+  ].join("\n"),
+};
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[ch]));
+}
+
+function buildTypeChips() {
+  $("testTypes").innerHTML = ALL_TYPES.map((type) => `
+    <label><input type="checkbox" value="${type}" checked /> ${type}</label>`).join("");
+  $("typeFilter").innerHTML =
+    '<option value="">All types</option>' +
+    ALL_TYPES.map((type) => `<option value="${type}">${type}</option>`).join("");
+}
+
+async function checkHealth() {
+  try {
+    const data = await (await fetch("/api/health")).json();
+    $("engineBadge").textContent = data.llm_configured
+      ? "Engine: LLM (configured)"
+      : "Engine: offline demo (add AI_API_KEY for LLM)";
+  } catch {
+    $("engineBadge").textContent = "Engine: unavailable";
+  }
+}
+
+function selectedTypes() {
+  return [...document.querySelectorAll("#testTypes input:checked")].map((el) => el.value);
+}
+
+async function generate() {
+  const payload = {
+    feature: $("feature").value.trim(),
+    requirement: $("requirement").value.trim(),
+    acceptance_criteria: $("criteria").value.trim(),
+    test_types: selectedTypes(),
+    max_cases: Number($("maxCases").value),
+    engine: "auto",
+  };
+  if (!payload.feature || payload.requirement.length < 10) {
+    $("status").textContent = "Add a feature name and a requirement of at least a sentence.";
+    return;
+  }
+  if (!payload.test_types.length) {
+    $("status").textContent = "Select at least one test type.";
+    return;
+  }
+  $("generateBtn").disabled = true;
+  $("status").textContent = "Generating…";
+  try {
+    const response = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    current = await response.json();
+    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    render();
+    $("status").textContent =
+      `Generated ${current.test_cases.length} test cases with the ${current.engine} engine.` +
+      (current.warning ? ` ${current.warning}` : "");
+  } catch (error) {
+    $("status").textContent = `Could not generate test cases: ${error.message}`;
+  } finally {
+    $("generateBtn").disabled = false;
+  }
+}
+
+function renderSummary() {
+  if (!current.test_cases.length) return;
+  const byType = Object.entries(current.coverage.by_type)
+    .map(([type, count]) => `${type}: ${count}`).join(" · ");
+  const byPriority = Object.entries(current.coverage.by_priority)
+    .map(([priority, count]) => `${priority}: ${count}`).join(" · ");
+  const gaps = (current.risks_and_gaps || [])
+    .map((gap) => `<li>${escapeHtml(gap)}</li>`).join("");
+  $("summary").innerHTML = `
+    <strong>${current.coverage.total} test cases</strong> for ${escapeHtml(current.feature)}<br />
+    By type: ${escapeHtml(byType)}<br />By priority: ${escapeHtml(byPriority)}
+    ${gaps ? `<br /><strong>Risks &amp; gaps to clarify:</strong><ul>${gaps}</ul>` : ""}`;
+}
+
+function visibleCases() {
+  const query = $("search").value.trim().toLowerCase();
+  const type = $("typeFilter").value;
+  const priority = $("priorityFilter").value;
+  return current.test_cases.filter((tc) =>
+    (!type || tc.type === type) &&
+    (!priority || tc.priority === priority) &&
+    (!query || JSON.stringify(tc).toLowerCase().includes(query)));
+}
+
+function render() {
+  renderSummary();
+  const cases = visibleCases();
+  $("results").innerHTML = cases.length ? cases.map((tc) => `
+    <article class="card">
+      <button class="remove" data-remove="${escapeHtml(tc.id)}" type="button">Remove</button>
+      <h3>${escapeHtml(tc.id)} — ${escapeHtml(tc.title)}</h3>
+      <div class="meta">
+        <span class="tag">${escapeHtml(tc.type)}</span>
+        <span class="tag priority-${escapeHtml(tc.priority)}">${escapeHtml(tc.priority)} priority</span>
+        ${(tc.tags || []).map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}
+      </div>
+      <p><strong>Preconditions:</strong> ${escapeHtml(tc.preconditions)}</p>
+      <p><strong>Steps:</strong></p>
+      <ol>${(tc.steps || []).map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
+      <p><strong>Test data:</strong> ${escapeHtml(tc.test_data)}</p>
+      <p><strong>Expected result:</strong> ${escapeHtml(tc.expected_result)}</p>
+    </article>`).join("")
+    : "<p>No test cases match the current filters.</p>";
+
+  document.querySelectorAll("[data-remove]").forEach((button) => {
+    button.addEventListener("click", () => {
+      current.test_cases = current.test_cases.filter((tc) => tc.id !== button.dataset.remove);
+      current.coverage.total = current.test_cases.length;
+      render();
+    });
+  });
+}
+
+async function exportCases(format) {
+  if (!current.test_cases.length) {
+    $("status").textContent = "Generate test cases before exporting.";
+    return;
+  }
+  const response = await fetch("/api/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ format, feature: current.feature, test_cases: current.test_cases }),
+  });
+  if (!response.ok) {
+    $("status").textContent = "Export failed.";
+    return;
+  }
+  const extension = format === "markdown" ? "md" : format;
+  const blob = await response.blob();
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `${(current.feature || "test-cases").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${extension}`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+function loadSample() {
+  $("feature").value = SAMPLE.feature;
+  $("requirement").value = SAMPLE.requirement;
+  $("criteria").value = SAMPLE.criteria;
+  $("status").textContent = "Sample loaded — now generate.";
+}
+
+buildTypeChips();
+checkHealth();
+$("maxCases").addEventListener("input", () => { $("maxCasesValue").textContent = $("maxCases").value; });
+$("generateBtn").addEventListener("click", generate);
+$("sampleBtn").addEventListener("click", loadSample);
+document.querySelectorAll("[data-export]").forEach((button) =>
+  button.addEventListener("click", () => exportCases(button.dataset.export)));
+["search", "typeFilter", "priorityFilter"].forEach((id) =>
+  $(id).addEventListener("input", render));
+
+try {
+  const saved = JSON.parse(localStorage.getItem("lastGeneration") || "null");
+  if (saved && saved.test_cases && saved.test_cases.length) {
+    current = saved;
+    render();
+    $("status").textContent = "Restored your last generated set.";
+  }
+} catch { /* ignore corrupt local storage */ }

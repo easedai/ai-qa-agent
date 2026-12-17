@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Test-Case Generator</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>AI Test-Case Generator</h1>
+      <p>Turn a requirement into structured, exportable test cases.</p>
+    </div>
+    <span id="engineBadge" class="badge">Checking engine…</span>
+  </header>
+
+  <main class="layout">
+    <section class="panel" aria-labelledby="inputHeading">
+      <h2 id="inputHeading">Requirement</h2>
+      <label>Feature name
+        <input id="feature" type="text" placeholder="e.g. User login" value="User login" />
+      </label>
+      <label>User story / requirement
+        <textarea id="requirement" rows="6" placeholder="As a registered user, I want to log in with my email and password so that I can access my account."></textarea>
+      </label>
+      <label>Acceptance criteria (one per line)
+        <textarea id="criteria" rows="5" placeholder="- Valid credentials log the user in&#10;- Invalid password shows an error&#10;- Account locks after 5 failed attempts"></textarea>
+      </label>
+
+      <fieldset>
+        <legend>Test types</legend>
+        <div id="testTypes" class="chips"></div>
+      </fieldset>
+
+      <label>Maximum test cases: <strong id="maxCasesValue">20</strong>
+        <input id="maxCases" type="range" min="5" max="50" step="5" value="20" />
+      </label>
+
+      <div class="actions">
+        <button id="generateBtn" class="primary" type="button">Generate test cases</button>
+        <button id="sampleBtn" type="button">Load sample</button>
+      </div>
+      <p id="status" class="status" role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="resultsHeading">
+      <div class="results-head">
+        <h2 id="resultsHeading">Test cases</h2>
+        <div class="actions">
+          <button data-export="csv" type="button">Export CSV</button>
+          <button data-export="markdown" type="button">Export Markdown</button>
+          <button data-export="json" type="button">Export JSON</button>
+        </div>
+      </div>
+
+      <div id="summary" class="summary">Generate test cases to see coverage, risks and gaps here.</div>
+
+      <div class="filters">
+        <input id="search" type="search" placeholder="Search test cases…" aria-label="Search test cases" />
+        <select id="typeFilter" aria-label="Filter by type"><option value="">All types</option></select>
+        <select id="priorityFilter" aria-label="Filter by priority">
+          <option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option>
+        </select>
+      </div>
+
+      <div id="results" class="results"></div>
+    </section>
+  </main>
+
+  <footer>Built for QA engineers: review every generated case before adding it to your suite.</footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>
