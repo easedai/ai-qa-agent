@@ -1,0 +1,184 @@
+# Architecture — AI QA Agent
+
+| | |
+|---|---|
+| Status | Living document |
+| Version | 1.2.0 |
+| Last updated | 2026-12-18 |
+| Related | [Design](DESIGN.md) · [Agent & skills](AGENT.md) · [Integrations](INTEGRATIONS.md) · [ADRs](adr/README.md) |
+
+## 1. System overview
+
+A single FastAPI service serves the JSON API and the static frontend.
+There is no database yet: state is per-request, plus browser local
+storage for the last generated set and in-memory feature-toggle
+overrides. External systems are reached only through toggled
+integration clients or the optional LLM provider.
+
+```mermaid
+flowchart TB
+    subgraph Client
+        UI[Web UI<br/>HTML/CSS/vanilla JS]
+        APIClient[API clients / CI]
+    end
+
+    subgraph Service[FastAPI service]
+        API[app/main.py<br/>routes + validation]
+        Agent[app/agent/orchestrator.py<br/>QAAgent planner + trace]
+        Skills[app/agent/skills.py<br/>9 QA skills]
+        Gen[app/generator.py<br/>offline engine + LLM provider]
+        Features[app/features.py<br/>feature toggles]
+        Integrations[app/integrations/clients.py<br/>Jira · Azure · Slack · Figma]
+    end
+
+    LLM[OpenAI-compatible<br/>LLM endpoint]
+    Jira[Jira Cloud]
+    Azure[Azure DevOps]
+    Slack[Slack]
+    Figma[Figma]
+
+    UI --> API
+    APIClient --> API
+    API --> Agent
+    API --> Gen
+    API --> Features
+    API --> Integrations
+    Agent --> Skills
+    Agent --> Gen
+    Gen -. optional, toggle-free fallback .-> LLM
+    Integrations -. FEATURE_JIRA .-> Jira
+    Integrations -. FEATURE_AZURE_DEVOPS .-> Azure
+    Integrations -. FEATURE_SLACK .-> Slack
+    Integrations -. FEATURE_FIGMA .-> Figma
+    Features -. gates .-> Integrations
+    Features -. gates Playwright skill .-> Agent
+```
+
+## 2. Components
+
+| Component | File | Responsibility | Depends on |
+|---|---|---|---|
+| API layer | `app/main.py` | Routes, request validation, error mapping, static files | agent, generator, features, integrations |
+| Generator | `app/generator.py` | Offline rule engine, LLM provider with fallback, gap analysis, coverage | httpx (LLM only) |
+| Agent | `app/agent/orchestrator.py` | Plan skills from goal, execute pipeline, trace, recommendations | skills, generator |
+| Skills | `app/agent/skills.py` | One test-design technique each; pure functions over `AgentContext` | generator (gap analysis) |
+| Feature toggles | `app/features.py` | Toggle registry and resolution (runtime → env → default) | — |
+| Integrations | `app/integrations/clients.py` | Jira/Azure/Slack/Figma clients, response normalisation | httpx, env credentials |
+| Frontend | `app/static/` | Input form, results, agent trace, toggles panel, exports | API |
+| E2E tests | `e2e/`, `playwright.config.ts` | Browser-level verification | running app |
+| CI | `.github/workflows/ci.yml` | pytest always; Playwright/Slack jobs toggled | GitHub Actions |
+
+Module boundaries are deliberate: skills never call the API layer,
+integrations never call the agent, and the generator knows nothing
+about HTTP. Each layer is unit-testable in isolation.
+
+## 3. Key flows
+
+### 3.1 Generate test cases
+
+```mermaid
+sequenceDiagram
+    participant U as User/UI
+    participant API as FastAPI
+    participant G as Generator
+    participant L as LLM (optional)
+    U->>API: POST /api/generate
+    API->>G: generate(feature, requirement, criteria, types)
+    alt AI_API_KEY set and engine != demo
+        G->>L: chat completions (JSON schema prompt)
+        L-->>G: structured cases
+    else offline or LLM failure
+        G->>G: domain rules + generic cases + gap analysis
+    end
+    G-->>API: cases + coverage + risks (+ warning on fallback)
+    API-->>U: JSON
+```
+
+### 3.2 Run the QA agent
+
+1. `QAAgent.plan(goal, requested_skills)` builds the pipeline; goal
+   keywords add skills (e.g. “security” → `security_testing`).
+2. The API layer removes `playwright_generation` when
+   `FEATURE_PLAYWRIGHT` is off.
+3. Skills run in order over a shared `AgentContext`; before the first
+   post-generation skill (`coverage_review`, `playwright_generation`)
+   the orchestrator runs test generation and stores cases in context.
+4. A failing skill is recorded in the trace and does not abort the run.
+5. Result: plan, trace (step, skill, status, summary, duration),
+   skill results, cases, coverage, risks, recommendations.
+
+### 3.3 Integration call
+
+1. API checks the feature toggle → `403` if disabled.
+2. Client construction checks credentials → `503` naming missing env
+   vars (never values).
+3. Client calls the external API and normalises the response into the
+   agent's input shape (imports) or a send confirmation (Slack).
+
+## 4. Data model
+
+No persistent store yet. Core in-memory models:
+
+- `TestCase` — id, title, type, priority, preconditions, steps,
+  test data, expected result, tags.
+- `GenerationResult` — feature, engine, cases, coverage, risks, warning.
+- `AgentContext` — inputs plus generated cases, shared across skills.
+- `SkillResult` — skill, summary, findings, artefacts.
+- `AgentResult` — goal, plan, trace, skill results, cases, coverage,
+  risks, recommendations.
+- `Feature` — name, title, description, default; state resolved at
+  call time.
+
+Planned persistence (roadmap): projects, requirements, generated
+suites with versions, review decisions — SQLite first, PostgreSQL when
+multi-user.
+
+## 5. Configuration
+
+All configuration is environment variables (see `.env.example`):
+
+- LLM: `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`
+- Toggles: `FEATURE_PLAYWRIGHT`, `FEATURE_GITHUB_ACTIONS`,
+  `FEATURE_JIRA`, `FEATURE_AZURE_DEVOPS`, `FEATURE_SLACK`,
+  `FEATURE_FIGMA`
+- Integration credentials: `JIRA_*`, `AZURE_DEVOPS_*`, `SLACK_*`,
+  `FIGMA_ACCESS_TOKEN`
+
+## 6. Deployment
+
+- **Local:** `uvicorn app.main:app --reload` (Python 3.12).
+- **Docker:** `docker compose up --build` (single container, port 8000).
+- **CI:** GitHub Actions — pytest job always; Playwright job gated by
+  repository variable `FEATURE_PLAYWRIGHT` or manual dispatch input;
+  Slack failure alert gated by `FEATURE_SLACK` + webhook secret.
+- The service is stateless per request (except runtime toggle
+  overrides), so it scales horizontally once toggles are env-controlled
+  and auth is added.
+
+## 7. Failure modes and handling
+
+| Failure | Behaviour |
+|---|---|
+| LLM unreachable / bad JSON | Fall back to offline engine, return `warning` |
+| Integration disabled | `403` with the toggle name to enable |
+| Integration unconfigured | `503` naming missing env vars |
+| External API error | Propagated as an error response; no partial state |
+| One skill throws | Trace records `failed`, remaining skills still run |
+| Invalid request | `422` from Pydantic validation |
+| Unknown skill/feature | `422` / `404` listing valid options |
+
+## 8. Extension points
+
+- **New skill:** function + registry entry in `app/agent/skills.py`
+  (see [AGENT.md](AGENT.md#adding-a-skill)).
+- **New integration:** client in `app/integrations/clients.py`, toggle
+  in `app/features.py`, guarded route in `app/main.py`, docs + tests.
+- **New LLM provider:** any OpenAI-compatible endpoint via env vars;
+  a native provider would implement the same `generate_*` contract.
+- **New export format:** branch in `POST /api/export` + UI button.
+- **Persistence:** repository layer behind the API; models above map
+  directly to tables.
+
+## 9. Decisions
+
+Significant choices are recorded as ADRs in [docs/adr/](adr/README.md).

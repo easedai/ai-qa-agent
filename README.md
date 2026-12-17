@@ -147,13 +147,25 @@ e2e/
 .github/workflows/
   ci.yml           GitHub Actions: pytest + toggled Playwright/Slack jobs
 docs/
+  README.md        Documentation index
+  DESIGN.md        Product/system design, principles, quality strategy
+  ARCHITECTURE.md  Components, diagrams, flows, deployment, failure modes
   AGENT.md         Agent architecture and skill catalogue
   INTEGRATIONS.md  Feature toggles and integration setup
+  adr/             Architecture Decision Records (0001-0006)
 examples/
   sample_requirement.md
   sample_output.json
   sample_agent_output.json
 ```
+
+## Documentation
+
+- [Design document](docs/DESIGN.md) — problem, goals, flows, principles
+- [Architecture](docs/ARCHITECTURE.md) — components, diagrams, deployment
+- [Agent & skills](docs/AGENT.md) — skill catalogue and how to add one
+- [Integrations & feature toggles](docs/INTEGRATIONS.md) — setup per integration
+- [Architecture Decision Records](docs/adr/README.md) — why key choices were made
 
 ## Roadmap ideas
 

@@ -1,0 +1,31 @@
+# Architecture Decision Records
+
+Short records of significant decisions: context, decision, consequences.
+New decisions get the next number; superseded ADRs are marked, not deleted.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-offline-first-engine.md) | Offline-first generation engine with optional LLM and fallback | Accepted |
+| [0002](0002-agent-and-skill-registry.md) | Transparent agent orchestrator with a skill registry, no agent framework | Accepted |
+| [0003](0003-feature-toggles.md) | Every integration behind a feature toggle, external ones off by default | Accepted |
+| [0004](0004-vanilla-js-frontend.md) | Vanilla JS frontend with no build step | Accepted |
+| [0005](0005-playwright-todo-locators.md) | Generated Playwright specs use TODO locators and require human review | Accepted |
+| [0006](0006-credentials-from-environment.md) | Credentials from environment only; local-first, no auth yet | Accepted |
+
+## Template
+
+```markdown
+# ADR-NNNN: Title
+
+- Status: Proposed | Accepted | Superseded by ADR-XXXX
+- Date: YYYY-MM-DD
+
+## Context
+What forces are at play?
+
+## Decision
+What did we decide?
+
+## Consequences
+What becomes easier or harder? What do we accept?
+```

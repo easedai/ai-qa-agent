@@ -1,0 +1,169 @@
+# Design Document — AI QA Agent
+
+| | |
+|---|---|
+| Status | Living document |
+| Version | 1.2.0 |
+| Last updated | 2026-12-18 |
+| Related | [Architecture](ARCHITECTURE.md) · [Agent & skills](AGENT.md) · [Integrations](INTEGRATIONS.md) · [ADRs](adr/README.md) |
+
+## 1. Problem
+
+Writing good test cases from a user story is slow and inconsistent.
+Coverage of negative, boundary, security and accessibility cases depends
+on who writes them, acceptance criteria are often ambiguous, and turning
+cases into automation is a second manual step. Existing AI tools either
+generate shallow cases with no QA technique behind them, or require a
+paid platform and an API key before they do anything.
+
+## 2. Goals
+
+1. Turn a requirement + acceptance criteria into structured, reviewable
+   test cases in seconds.
+2. Apply real test-design techniques (equivalence partitioning, boundary
+   value analysis, decision tables), not just paraphrase the story.
+3. Surface requirement quality problems *before* test design, like a QA
+   engineer reviewing a story.
+4. Show coverage: which acceptance criteria map to which cases, and
+   where the gaps are.
+5. Bridge manual and automated testing by generating Playwright specs.
+6. Work immediately with **no API key**, and get smarter with one.
+7. Integrate with the tools QA teams already use (Jira, Azure DevOps,
+   Slack, Figma, GitHub Actions), each behind a feature toggle.
+
+## 3. Non-goals
+
+- Replacing QA judgement: generated cases are drafts for review.
+- Executing tests against a customer's product autonomously.
+- Storing credentials or acting on external systems without an explicit,
+  toggled integration.
+- Being a test-management system (TestRail/Zephyr remain the system of
+  record; we export/import).
+
+## 4. Users and primary flows
+
+**Primary user:** a QA engineer / SDET, possibly building an AI-testing
+portfolio or evaluating AI-assisted test design for their team.
+
+| Flow | Steps |
+|---|---|
+| Generate cases | Enter feature, story, criteria → choose test types → generate → filter/edit → export CSV/Markdown/JSON |
+| Run the agent | Same input → **Run QA agent** → inspect plan, trace, coverage, recommendations → download Playwright spec |
+| Import a requirement | Enable Jira/Azure toggle → import issue/work item → run agent on it |
+| Share results | Enable Slack toggle → post summary; CI posts failure alerts |
+| Design-informed UI tests | Enable Figma toggle → read pages/frames → generate UI cases per frame |
+
+## 5. Product design principles
+
+1. **Transparent agent.** Every run shows its plan and a step-by-step
+   trace. No black box.
+2. **Offline-first.** The rule-based engine and all skills work with no
+   network and no key; the LLM is an enhancement with fallback
+   ([ADR-0001](adr/0001-offline-first-engine.md)).
+3. **Skills, not prompts.** Test-design techniques are named, testable
+   modules the agent composes
+   ([ADR-0002](adr/0002-agent-and-skill-registry.md)).
+4. **Toggles for everything optional.** Integrations ship dark and are
+   enabled deliberately ([ADR-0003](adr/0003-feature-toggles.md)).
+5. **Human in the loop.** Playwright output contains TODO locators and
+   review notes on purpose ([ADR-0005](adr/0005-playwright-todo-locators.md)).
+6. **No secrets in the app.** Credentials come from environment
+   variables only ([ADR-0006](adr/0006-credentials-from-environment.md)).
+
+## 6. Functional design
+
+### 6.1 Test-case model
+
+Every case has: `id`, `title`, `type` (functional, negative, boundary,
+UI, API, security, performance, accessibility), `priority`,
+`preconditions`, `steps[]`, `test_data`, `expected_result`, `tags[]`.
+The same schema is produced by the offline engine and the LLM, so the
+API, UI and exports never care which engine ran.
+
+### 6.2 Generation
+
+- **Domain rules** recognise login, payment, checkout, cart, search,
+  upload, email, registration, password and OTP, and inject specific
+  high-value cases (declined card, duplicate charge, account lockout…).
+- **Generic cases** are derived per acceptance criterion (positive,
+  negative, boundary) plus cross-cutting UI/API/security/performance/
+  accessibility cases.
+- Selection guarantees every chosen test type appears at least once
+  before filling remaining slots, then de-duplicates by title.
+- **Risks & gaps** analysis flags vague wording, missing criteria,
+  undescribed error handling, permissions and limits.
+
+### 6.3 Agent and skills
+
+The agent plans a skill pipeline from the goal (or an explicit list),
+executes skills in order, triggers test generation before skills that
+need cases (coverage, Playwright), and returns plan + trace + skill
+results + recommendations. See [AGENT.md](AGENT.md) for the catalogue.
+
+### 6.4 Integrations
+
+Import clients normalise Jira issues and Azure DevOps work items into
+`{feature, requirement, acceptance_criteria}` — exactly the agent's
+input. Slack is outbound-only notification. Figma is read-only file
+structure. See [INTEGRATIONS.md](INTEGRATIONS.md).
+
+## 7. API design
+
+REST, JSON, versioned by the app version; interactive docs at `/docs`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | Status, active engine, test types |
+| `POST /api/generate` | Generate test cases |
+| `GET /api/agent/skills` | Skill catalogue |
+| `POST /api/agent/run` | Run the agent (goal-planned or explicit skills) |
+| `GET /api/features`, `POST /api/features/{name}` | Feature toggles |
+| `GET /api/integrations` | Toggle + configured status (no secrets) |
+| `POST /api/integrations/{jira,azure-devops,slack,figma}/…` | Integration actions |
+| `POST /api/export` | CSV / Markdown / JSON export |
+
+Error conventions: `403` integration disabled, `503` enabled but not
+configured (missing env vars named), `422` validation, `404` unknown
+feature. Validation is declarative (Pydantic) at the boundary.
+
+## 8. UX design
+
+- Single page, two panels: input (left) and results (right); stacks on
+  mobile. Dark mode follows the OS.
+- Sample data one click away so first run succeeds in seconds.
+- Agent trace, coverage summary and risks are shown inline, not hidden
+  behind tabs — transparency is the product.
+- Feature toggles are visible in the UI with on/off and configured
+  state, so integrations are discoverable without reading docs.
+- Accessibility: labelled controls, `data-testid` hooks for Playwright,
+  keyboard-operable native inputs.
+
+## 9. Quality strategy
+
+| Layer | Tool | What it proves |
+|---|---|---|
+| Unit | pytest | Generator rules, skill logic, boundary extraction, toggle resolution |
+| API | pytest + TestClient | Endpoints, validation, toggle guard rails (403/503), exports |
+| Integration clients | pytest + httpx MockTransport | Request shape and response normalisation without network |
+| E2E | Playwright | Home page, generation flow, agent trace, toggles panel |
+| CI | GitHub Actions | Python suite always; Playwright and Slack jobs toggled |
+
+## 10. Security and privacy
+
+- Credentials only from environment variables; status endpoints report
+  *whether* something is configured, never values.
+- Integration writes are minimal (Slack message) and toggle-gated;
+  imports are read-only.
+- No authentication yet: the app is local-first. Before exposing it,
+  add auth and control toggles by environment only (see ADR-0006).
+- Generated content is escaped in the UI; LLM output is parsed as JSON
+  against a fixed schema, never executed.
+
+## 11. Roadmap
+
+1. Saved projects/history (SQLite → PostgreSQL) and edit/approve flow.
+2. Duplicate detection against an existing suite.
+3. TestRail/Zephyr/Xray push; Cypress generation alongside Playwright.
+4. Requirement-change impact analysis.
+5. Exploratory browser agent and self-healing locator suggestions.
+6. LLM evaluation mode (hallucination/faithfulness/bias cases).
