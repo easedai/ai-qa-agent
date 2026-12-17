@@ -1,0 +1,82 @@
+name: CI
+
+# Feature toggles in CI:
+# - Playwright job: set repository variable FEATURE_PLAYWRIGHT=true,
+#   or run this workflow manually with run_playwright enabled.
+# - Slack job: set repository variable FEATURE_SLACK=true and the
+#   SLACK_WEBHOOK_URL secret; it only notifies on failure.
+# Jira / Azure DevOps / Figma are runtime integrations, toggled with
+# FEATURE_JIRA / FEATURE_AZURE_DEVOPS / FEATURE_FIGMA (see docs/INTEGRATIONS.md).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_playwright:
+        description: "Run the Playwright e2e suite"
+        type: boolean
+        default: false
+
+jobs:
+  python-tests:
+    name: Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Run pytest
+        run: pytest -q
+
+  playwright:
+    name: Playwright e2e
+    runs-on: ubuntu-latest
+    needs: python-tests
+    if: >-
+      vars.FEATURE_PLAYWRIGHT == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_playwright)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install app dependencies
+        run: pip install -r requirements.txt
+      - name: Install Playwright
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Run Playwright tests
+        run: npx playwright test --project=chromium
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  slack-notify:
+    name: Slack failure alert
+    runs-on: ubuntu-latest
+    needs: [python-tests, playwright]
+    if: >-
+      failure() && vars.FEATURE_SLACK == 'true'
+    steps:
+      - name: Notify Slack
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          curl -s -X POST -H 'Content-type: application/json' \
+            --data "{\"text\":\"CI failed for ${{ github.repository }} on ${{ github.ref_name }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+            "$SLACK_WEBHOOK_URL"
