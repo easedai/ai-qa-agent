@@ -12,6 +12,7 @@ the offline engine with a visible warning.
 | Anthropic Claude | `anthropic` (alias `claude`) | `FEATURE_LLM_ANTHROPIC` | off |
 | Microsoft Foundry / Azure OpenAI | `azure` (alias `foundry`) | `FEATURE_LLM_AZURE_FOUNDRY` | off |
 | Amazon Bedrock | `bedrock` (alias `aws`) | `FEATURE_LLM_BEDROCK` | off |
+| GitHub Models | `github` (aliases `github_models`, `copilot`) | `FEATURE_LLM_GITHUB_MODELS` | off |
 
 Selection: set `AI_PROVIDER` to a provider name, or leave it `auto` to
 use the first enabled + configured provider in the order above. Check
@@ -76,6 +77,33 @@ Uses the Bedrock Converse API with AWS Signature Version 4 signing
 implemented in the standard library — no boto3 dependency. Any
 Converse-supported model (Claude, Llama, Nova, …) can be selected by
 model id, subject to your AWS account's model access.
+
+## GitHub Models (and Copilot)
+
+GitHub Copilot itself has **no public API** for third-party apps, so an
+application cannot call "Copilot" to generate test cases. There are two
+supported routes, and this project implements both:
+
+1. **In the app — GitHub Models API.** GitHub-hosted models (GPT,
+   Claude, Llama, …) behind an OpenAI-compatible inference endpoint.
+   Create a fine-grained personal access token with the
+   **Models: read-only** account permission, then:
+
+   ```bash
+   FEATURE_LLM_GITHUB_MODELS=true
+   AI_PROVIDER=github
+   GITHUB_MODELS_TOKEN=github_pat_...
+   GITHUB_MODEL=openai/gpt-4o-mini
+   ```
+
+   `GITHUB_TOKEN` is also accepted (e.g. in GitHub Actions with
+   `permissions: models: read`). Free-tier rate limits apply.
+
+2. **In VS Code — Copilot Chat prompt files.** `.github/prompts/`
+   contains reusable prompts (`/generate-test-cases`,
+   `/generate-playwright-tests`, `/review-test-code`) that make
+   Copilot follow this repo's instructions and testing standards when
+   generating test cases or Playwright scripts interactively.
 
 ## Adding a provider
 

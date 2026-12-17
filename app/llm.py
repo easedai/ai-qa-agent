@@ -45,6 +45,7 @@ PROVIDER_FEATURES = {
     "anthropic": "llm_anthropic",
     "azure": "llm_azure_foundry",
     "bedrock": "llm_bedrock",
+    "github": "llm_github_models",
 }
 
 PROVIDER_TITLES = {
@@ -52,6 +53,7 @@ PROVIDER_TITLES = {
     "anthropic": "Anthropic Claude",
     "azure": "Microsoft Foundry / Azure OpenAI",
     "bedrock": "Amazon Bedrock",
+    "github": "GitHub Models (Copilot-adjacent)",
 }
 
 
@@ -271,11 +273,62 @@ def _parse_json_text(text: str) -> dict:
     return json.loads(cleaned)
 
 
+class GitHubModelsProvider(BaseProvider):
+    """GitHub Models inference API (the API behind GitHub's model catalogue).
+
+    Note: GitHub Copilot itself has no public API for third-party apps;
+    GitHub Models is the supported way to call GitHub-hosted models
+    (GPT, Claude, Llama, ...) from an application, using a GitHub token
+    with the `models: read` permission. In VS Code, Copilot Chat can
+    also generate test cases/Playwright scripts interactively - see
+    .github/prompts/.
+    """
+
+    name = "github"
+    required_env = ("GITHUB_MODELS_TOKEN",)
+
+    @classmethod
+    def configured(cls) -> bool:
+        return bool(os.getenv("GITHUB_MODELS_TOKEN") or os.getenv("GITHUB_TOKEN"))
+
+    @property
+    def model(self) -> str:
+        return os.getenv("GITHUB_MODEL", "openai/gpt-4o-mini")
+
+    def generate_json(self, prompt: str) -> LLMResponse:
+        token = os.getenv("GITHUB_MODELS_TOKEN") or os.environ["GITHUB_TOKEN"]
+        endpoint = os.getenv(
+            "GITHUB_MODELS_ENDPOINT",
+            "https://models.github.ai/inference/chat/completions")
+        response = self._client.post(
+            endpoint,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            json={
+                "model": self.model,
+                "messages": [
+                    {"role": "system",
+                     "content": "Respond with valid JSON only. No markdown fences."},
+                    {"role": "user", "content": prompt},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.3,
+            },
+        )
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        return LLMResponse(self.name, self.model, _parse_json_text(content))
+
+
 PROVIDERS: dict[str, type[BaseProvider]] = {
     "openai": OpenAICompatibleProvider,
     "anthropic": AnthropicProvider,
     "azure": AzureFoundryProvider,
     "bedrock": BedrockProvider,
+    "github": GitHubModelsProvider,
 }
 
 
@@ -300,7 +353,8 @@ def selected_provider_name() -> str | None:
     requested = os.getenv("AI_PROVIDER", "auto").strip().lower()
     aliases = {"claude": "anthropic", "foundry": "azure",
                "microsoft_foundry": "azure", "azure_openai": "azure",
-               "aws": "bedrock", "amazon_bedrock": "bedrock"}
+               "aws": "bedrock", "amazon_bedrock": "bedrock",
+               "github_models": "github", "copilot": "github"}
     requested = aliases.get(requested, requested)
     if requested in PROVIDERS:
         provider = PROVIDERS[requested]

@@ -8,8 +8,8 @@ Jira, Azure DevOps, Slack and Figma.
 It works **immediately with no API key** using a built-in offline engine that
 analyses the requirement and domain keywords (login, payment, search, upload,
 cart, OTP, …). Add an API key to switch to real LLM generation through any
-LLM provider — OpenAI, Anthropic Claude, Microsoft Foundry / Azure OpenAI
-or Amazon Bedrock, each feature-toggled (see
+LLM provider — OpenAI, Anthropic Claude, Microsoft Foundry / Azure OpenAI,
+Amazon Bedrock or GitHub Models, each feature-toggled (see
 [docs/LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md)). If the LLM call fails, the
 app falls back to the
 offline engine instead of erroring.
@@ -90,7 +90,10 @@ Yes — the repo is set up for it:
 3. Press **F5** with “AI QA Agent: FastAPI” (`.vscode/launch.json`)
    to run/debug, or use the tasks in `.vscode/tasks.json`
    (tests, lint, build frontend, Playwright).
-4. Copilot picks up `.github/muse-instructions.md` and `AGENTS.md`
+4. To generate test cases / Playwright scripts with Copilot Chat, use
+   the prompt files in `.github/prompts/` (`/generate-test-cases`,
+   `/generate-playwright-tests`, `/review-test-code`). Copilot also
+   picks up `.github/muse-instructions.md` and `AGENTS.md`
    automatically, so it follows the project rules: feature toggles,
    env-only credentials, testing standards, docs/ADR updates.
 5. Prefer zero local setup? Open in a dev container
@@ -107,7 +110,7 @@ uvicorn app.main:app --reload
 
 | Variable      | Meaning                                             | Default                     |
 |---------------|-----------------------------------------------------|-----------------------------|
-| `AI_PROVIDER` | `openai` \| `anthropic` \| `azure` \| `bedrock` \| `auto` | `auto` |
+| `AI_PROVIDER` | `openai` \| `anthropic` \| `azure` \| `bedrock` \| `github` \| `auto` | `auto` |
 | Provider credentials | See [docs/LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md) | *(unset → offline engine)* |
 
 The key is read from the environment only; it is never stored by the app or

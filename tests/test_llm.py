@@ -9,6 +9,7 @@ from app.llm import (
     AnthropicProvider,
     AzureFoundryProvider,
     BedrockProvider,
+    GitHubModelsProvider,
     OpenAICompatibleProvider,
     provider_status,
     selected_provider_name,
@@ -24,7 +25,8 @@ LLM_ENV = (
     "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
     "AWS_REGION", "BEDROCK_MODEL_ID",
     "FEATURE_LLM_OPENAI", "FEATURE_LLM_ANTHROPIC",
-    "FEATURE_LLM_AZURE_FOUNDRY", "FEATURE_LLM_BEDROCK",
+    "FEATURE_LLM_AZURE_FOUNDRY", "FEATURE_LLM_BEDROCK", "FEATURE_LLM_GITHUB_MODELS",
+    "GITHUB_MODELS_TOKEN", "GITHUB_TOKEN", "GITHUB_MODEL",
 )
 
 PAYLOAD = {"test_cases": [{"title": "Valid login", "type": "functional",
@@ -50,6 +52,7 @@ def test_no_provider_configured_by_default():
     assert status["anthropic"]["enabled"] is False
     assert status["azure"]["enabled"] is False
     assert status["bedrock"]["enabled"] is False
+    assert status["github"]["enabled"] is False
     assert not any(p["configured"] for p in status.values())
 
 
@@ -150,8 +153,30 @@ def test_llm_providers_endpoint():
     assert response.status_code == 200
     data = response.json()
     assert {p["name"] for p in data["providers"]} == {
-        "openai", "anthropic", "azure", "bedrock"}
+        "openai", "anthropic", "azure", "bedrock", "github"}
     assert data["selected"] is None
     health = client.get("/api/health").json()
     assert health["llm_provider"] is None
     assert health["engine"] == "demo"
+
+
+def test_github_models_provider(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "github_pat_test")
+    monkeypatch.setenv("GITHUB_MODEL", "openai/gpt-4o-mini")
+    monkeypatch.setenv("AI_PROVIDER", "copilot")  # alias -> GitHub Models
+    assert selected_provider_name() is None  # toggle off by default
+    set_runtime_override("llm_github_models", True)
+    assert selected_provider_name() == "github"
+
+    def handler(request):
+        assert request.headers["authorization"] == "Bearer github_pat_test"
+        assert str(request.url) == "https://models.github.ai/inference/chat/completions"
+        body = json.loads(request.content)
+        assert body["model"] == "openai/gpt-4o-mini"
+        return httpx.Response(200, json={"choices": [
+            {"message": {"content": json.dumps(PAYLOAD)}}]})
+
+    result = GitHubModelsProvider(
+        transport=httpx.MockTransport(handler)).generate_json("prompt")
+    assert result.provider == "github"
+    assert result.data["test_cases"]
