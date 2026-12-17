@@ -1,6 +1,9 @@
 name: CI
 
 # Feature toggles in CI:
+# - Lint/SAST job (Ruff, Bandit, ESLint): on by default;
+#   set repository variable FEATURE_LINT=false to disable.
+#   CodeQL SAST runs in .github/workflows/codeql.yml (FEATURE_CODEQL).
 # - Playwright job: set repository variable FEATURE_PLAYWRIGHT=true,
 #   or run this workflow manually with run_playwright enabled.
 # - Slack job: set repository variable FEATURE_SLACK=true and the
@@ -20,6 +23,31 @@ on:
         default: false
 
 jobs:
+  lint:
+    name: Lint & SAST (Ruff, Bandit, ESLint)
+    runs-on: ubuntu-latest
+    if: vars.FEATURE_LINT != 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - name: Install Python lint tools
+        run: pip install ruff bandit
+      - name: Ruff (lint + security rules)
+        run: ruff check .
+      - name: Bandit (Python SAST)
+        run: bandit -r app -c pyproject.toml
+      - name: Install JS dependencies
+        run: npm ci
+      - name: ESLint (frontend, e2e, vanilla JS)
+        run: npm run lint
+
   python-tests:
     name: Python tests
     runs-on: ubuntu-latest
