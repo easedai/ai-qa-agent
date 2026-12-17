@@ -1,0 +1,50 @@
+{
+  "tasks": [
+    {
+      "command": "python -m pip install -r requirements-dev.txt",
+      "label": "Install Python dependencies",
+      "problemMatcher": [],
+      "type": "shell"
+    },
+    {
+      "command": "python -m pytest -q",
+      "group": {
+        "isDefault": true,
+        "kind": "test"
+      },
+      "label": "Run Python tests",
+      "problemMatcher": [],
+      "type": "shell"
+    },
+    {
+      "command": "ruff check . && bandit -r app -c pyproject.toml",
+      "label": "Lint: Ruff + Bandit",
+      "problemMatcher": [],
+      "type": "shell"
+    },
+    {
+      "command": "npm run lint",
+      "label": "Lint: ESLint",
+      "problemMatcher": [
+        "$eslint-stylish"
+      ],
+      "type": "shell"
+    },
+    {
+      "command": "npm ci && npm run build",
+      "label": "Build Astryx frontend",
+      "options": {
+        "cwd": "${workspaceFolder}/frontend"
+      },
+      "problemMatcher": [],
+      "type": "shell"
+    },
+    {
+      "command": "npx playwright test --project=chromium",
+      "label": "Run Playwright e2e",
+      "problemMatcher": [],
+      "type": "shell"
+    }
+  ],
+  "version": "2.0.0"
+}

@@ -49,9 +49,11 @@ offline engine instead of erroring.
 ## Tech stack
 
 - **Backend:** Python 3.12, FastAPI, Pydantic, httpx
-- **Frontend:** HTML, CSS, vanilla JavaScript (no build step)
-- **Tests:** pytest + FastAPI TestClient, Playwright for e2e
-- **CI:** GitHub Actions
+- **Frontend:** React 19 + Vite + Astryx design system (`frontend/`),
+  with a zero-build vanilla JS fallback (`app/static/`)
+- **Tests:** pytest + FastAPI TestClient, Playwright for e2e (POM, tags, env config)
+- **Quality:** ESLint, Ruff, Bandit, CodeQL SAST
+- **CI:** GitHub Actions (tests, lint/SAST, toggled Playwright + Slack)
 - **Deployment:** Docker / docker-compose
 
 ## Quick start
@@ -75,6 +77,25 @@ uvicorn app.main:app --reload   # now serves the Astryx UI at /
 `FEATURE_ASTRYX_FRONTEND=false` switches back to the vanilla UI.
 For frontend development, `cd frontend && npm run dev` proxies `/api`
 to FastAPI on port 8000.
+
+## VS Code + GitHub Copilot
+
+Yes — the repo is set up for it:
+
+1. Clone and open the folder in VS Code; accept the recommended
+   extensions (`.vscode/extensions.json`: Copilot, Python, Ruff,
+   ESLint, Playwright, GitHub Actions).
+2. Create the venv and install deps (Quick start above), plus
+   `npm ci` at the root and in `frontend/` for JS tooling.
+3. Press **F5** with “AI QA Agent: FastAPI” (`.vscode/launch.json`)
+   to run/debug, or use the tasks in `.vscode/tasks.json`
+   (tests, lint, build frontend, Playwright).
+4. Copilot picks up `.github/muse-instructions.md` and `AGENTS.md`
+   automatically, so it follows the project rules: feature toggles,
+   env-only credentials, testing standards, docs/ADR updates.
+5. Prefer zero local setup? Open in a dev container
+   (`.devcontainer/devcontainer.json`) or GitHub Codespaces — Python,
+   Node and Playwright are installed for you.
 
 ## Enable LLM generation (optional)
 

@@ -1,0 +1,26 @@
+{
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "GitHub.copilot",
+        "GitHub.copilot-chat",
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "dbaeumer.vscode-eslint",
+        "ms-playwright.playwright"
+      ]
+    }
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "20"
+    }
+  },
+  "forwardPorts": [
+    8000,
+    5173
+  ],
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "name": "AI QA Agent",
+  "postCreateCommand": "pip install -r requirements-dev.txt && npm ci && (cd frontend && npm ci) && npx playwright install --with-deps chromium"
+}

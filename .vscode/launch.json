@@ -1,0 +1,31 @@
+{
+  "configurations": [
+    {
+      "args": [
+        "app.main:app",
+        "--reload",
+        "--port",
+        "8000"
+      ],
+      "console": "integratedTerminal",
+      "envFile": "${workspaceFolder}/.env",
+      "justMyCode": true,
+      "module": "uvicorn",
+      "name": "AI QA Agent: FastAPI",
+      "request": "launch",
+      "type": "debugpy"
+    },
+    {
+      "args": [
+        "-q"
+      ],
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "module": "pytest",
+      "name": "AI QA Agent: pytest",
+      "request": "launch",
+      "type": "debugpy"
+    }
+  ],
+  "version": "0.2.0"
+}
