@@ -239,8 +239,42 @@ function loadSample() {
   $("status").textContent = "Sample loaded — now generate.";
 }
 
+async function loadFeatures() {
+  try {
+    const [featuresData, integrationsData] = await Promise.all([
+      (await fetch("/api/features")).json(),
+      (await fetch("/api/integrations")).json(),
+    ]);
+    const configured = Object.fromEntries(
+      integrationsData.integrations.map((item) => [item.name, item.configured]));
+    $("features").innerHTML = featuresData.features.map((feature) => `
+      <label data-testid="feature-${escapeHtml(feature.name)}">
+        <input type="checkbox" data-feature="${escapeHtml(feature.name)}"
+          ${feature.enabled ? "checked" : ""} />
+        ${escapeHtml(feature.title)}
+        <span class="state">${feature.enabled ? "on" : "off"}${
+          feature.name in configured
+            ? (configured[feature.name] ? " · configured" : " · not configured")
+            : ""}</span>
+      </label>`).join("");
+    document.querySelectorAll("[data-feature]").forEach((checkbox) => {
+      checkbox.addEventListener("change", async () => {
+        await fetch(`/api/features/${checkbox.dataset.feature}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: checkbox.checked }),
+        });
+        loadFeatures();
+      });
+    });
+  } catch {
+    $("features").textContent = "Feature toggles unavailable.";
+  }
+}
+
 buildTypeChips();
 checkHealth();
+loadFeatures();
 $("maxCases").addEventListener("input", () => { $("maxCasesValue").textContent = $("maxCases").value; });
 $("generateBtn").addEventListener("click", generate);
 $("agentBtn").addEventListener("click", runAgent);

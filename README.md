@@ -1,7 +1,9 @@
-# AI Test-Case Generator
+# AI QA Agent
 
-A full-stack QA tool that turns a user story / requirement plus acceptance
-criteria into structured, reviewable, exportable test cases.
+A QA agent with reusable skills that turns a user story / requirement plus
+acceptance criteria into reviewed test cases, coverage analysis and
+Playwright automation — with optional, feature-toggled integrations for
+Jira, Azure DevOps, Slack and Figma.
 
 It works **immediately with no API key** using a built-in offline engine that
 analyses the requirement and domain keywords (login, payment, search, upload,
@@ -29,13 +31,22 @@ offline engine instead of erroring.
   partitioning, boundary value analysis, decision tables, test-data
   generation, API/security checks, coverage review and Playwright spec
   generation, with a full execution trace (see [docs/AGENT.md](docs/AGENT.md))
+- **Playwright e2e suite** — `playwright.config.ts` + `e2e/agent.spec.ts`,
+  run locally with `npm run test:e2e`
+- **GitHub Actions CI** — Python tests on every push/PR, with toggled
+  Playwright and Slack-alert jobs (`.github/workflows/ci.yml`)
+- **Feature-toggled integrations** — Jira and Azure DevOps requirement
+  import, Slack notifications and Figma file summaries, each behind its
+  own `FEATURE_*` toggle and off by default
+  (see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md))
 - REST API with interactive docs at `/docs`
 
 ## Tech stack
 
 - **Backend:** Python 3.12, FastAPI, Pydantic, httpx
 - **Frontend:** HTML, CSS, vanilla JavaScript (no build step)
-- **Tests:** pytest + FastAPI TestClient
+- **Tests:** pytest + FastAPI TestClient, Playwright for e2e
+- **CI:** GitHub Actions
 - **Deployment:** Docker / docker-compose
 
 ## Quick start
@@ -87,6 +98,12 @@ curl -X POST http://127.0.0.1:8000/api/generate \
 - `GET  /api/agent/skills` — catalogue of QA skills
 - `POST /api/agent/run` — run the QA agent (plans skills from the goal, or
   takes an explicit `skills` pipeline) and return trace + artefacts
+- `GET  /api/features` / `POST /api/features/{name}` — feature toggles
+- `GET  /api/integrations` — integration toggle + configured status
+- `POST /api/integrations/jira/import` — import a Jira issue (toggle: `FEATURE_JIRA`)
+- `POST /api/integrations/azure-devops/import` — import a work item (`FEATURE_AZURE_DEVOPS`)
+- `POST /api/integrations/slack/notify` — send a Slack message (`FEATURE_SLACK`)
+- `POST /api/integrations/figma/file` — Figma file summary (`FEATURE_FIGMA`)
 - `POST /api/export` — export cases as `csv`, `markdown` or `json`
 
 ## Run the tests
@@ -94,6 +111,10 @@ curl -X POST http://127.0.0.1:8000/api/generate \
 ```bash
 pip install -r requirements-dev.txt
 pytest -q
+
+# Playwright e2e (feature toggle: FEATURE_PLAYWRIGHT)
+npm install && npx playwright install chromium
+npm run test:e2e
 ```
 
 ## Docker
@@ -109,24 +130,33 @@ docker compose up --build
 app/
   main.py          FastAPI app: API routes + static frontend
   generator.py     Offline rule-based engine + LLM provider + gap analysis
+  features.py      Feature toggles for every optional capability
   agent/
     orchestrator.py  QA agent: plans skills, executes them, records a trace
     skills.py        Reusable QA skills (boundary, coverage, Playwright, ...)
+  integrations/
+    clients.py       Jira, Azure DevOps, Slack and Figma clients
   static/          index.html, styles.css, app.js
 tests/
   test_generator.py
   test_api.py
   test_agent.py
+  test_integrations.py
+e2e/
+  agent.spec.ts    Playwright end-to-end tests
+.github/workflows/
+  ci.yml           GitHub Actions: pytest + toggled Playwright/Slack jobs
 docs/
   AGENT.md         Agent architecture and skill catalogue
+  INTEGRATIONS.md  Feature toggles and integration setup
 examples/
   sample_requirement.md
   sample_output.json
+  sample_agent_output.json
 ```
 
 ## Roadmap ideas
 
-- Import requirements from Jira / Azure DevOps
 - Push generated cases directly to TestRail or Zephyr
 - Duplicate detection against an existing test suite
 - Requirement-change impact analysis (which cases need updating)

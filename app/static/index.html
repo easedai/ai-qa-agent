@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AI Test-Case Generator</title>
+  <title>AI QA Agent</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div>
-      <h1>AI Test-Case Generator</h1>
-      <p>Turn a requirement into structured, exportable test cases.</p>
+      <h1>AI QA Agent</h1>
+      <p>Turn a requirement into reviewed test cases, coverage analysis and Playwright automation.</p>
     </div>
     <span id="engineBadge" class="badge">Checking engine…</span>
   </header>
@@ -38,13 +38,22 @@
       </label>
 
       <div class="actions">
-        <button id="generateBtn" class="primary" type="button">Generate test cases</button>
-        <button id="agentBtn" type="button">Run QA agent</button>
+        <button id="generateBtn" data-testid="generate-btn" class="primary" type="button">Generate test cases</button>
+        <button id="agentBtn" data-testid="agent-btn" type="button">Run QA agent</button>
         <button id="sampleBtn" type="button">Load sample</button>
       </div>
       <p class="hint">The QA agent plans and runs skills — requirement analysis,
         boundary values, coverage review, Playwright generation and more.</p>
       <p id="status" class="status" role="status"></p>
+
+      <fieldset data-testid="features-panel">
+        <legend>Feature toggles &amp; integrations</legend>
+        <div id="features" class="features">Loading…</div>
+        <p class="hint">External integrations are off by default. Toggling here
+          applies at runtime; use <code>FEATURE_*</code> environment variables
+          to persist. Credentials are configured separately — see
+          <code>docs/INTEGRATIONS.md</code>.</p>
+      </fieldset>
     </section>
 
     <section class="panel" aria-labelledby="resultsHeading">

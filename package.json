@@ -1,0 +1,1 @@
+{"description":"AI QA agent with reusable skills: test-case generation, coverage review and Playwright automation.","devDependencies":{"@playwright/test":"^1.49.0"},"name":"ai-qa-agent","private":true,"scripts":{"test:e2e":"playwright test","test:e2e:report":"playwright show-report","test:e2e:ui":"playwright test --ui"},"version":"1.2.0"}

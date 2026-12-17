@@ -18,14 +18,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .agent import QAAgent, list_skills
+from .features import feature_status, is_enabled, set_runtime_override
 from .generator import TEST_TYPES, generate
+from .integrations import INTEGRATION_CLIENTS, IntegrationNotConfigured
 
 STATIC_DIR = Path(__file__).parent / "static"
 
 app = FastAPI(
-    title="AI Test-Case Generator",
-    description="Turn requirements and acceptance criteria into structured, exportable test cases.",
-    version="1.1.0",
+    title="AI QA Agent",
+    description="QA agent with reusable skills: turn requirements into reviewed "
+                "test cases, coverage analysis and Playwright automation.",
+    version="1.2.0",
 )
 
 
@@ -87,6 +90,11 @@ def agent_skills() -> dict:
 @app.post("/api/agent/run")
 def run_agent(payload: AgentRunRequest) -> dict:
     """Run the QA agent: plan skills, execute them, return trace + artefacts."""
+    skills = payload.skills
+    if not is_enabled("playwright"):
+        # Feature toggle: the Playwright skill is removed from the pipeline.
+        skills = [s for s in (skills or QAAgent().plan(payload.goal))
+                  if s != "playwright_generation"]
     try:
         result = QAAgent().run(
             feature=payload.feature.strip(),
@@ -96,11 +104,101 @@ def run_agent(payload: AgentRunRequest) -> dict:
             test_types=payload.test_types,
             max_cases=payload.max_cases,
             engine=payload.engine,
-            requested_skills=payload.skills,
+            requested_skills=skills,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result.to_dict()
+
+
+# ---------------------------------------------------------------------------
+# Feature toggles and integrations
+# ---------------------------------------------------------------------------
+
+class FeatureToggleRequest(BaseModel):
+    enabled: bool
+
+
+class JiraImportRequest(BaseModel):
+    issue_key: str = Field(..., pattern=r"^[A-Za-z][A-Za-z0-9_]*-\d+$", examples=["QA-123"])
+
+
+class AzureImportRequest(BaseModel):
+    work_item_id: int = Field(..., gt=0)
+
+
+class SlackNotifyRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=3000)
+
+
+class FigmaFileRequest(BaseModel):
+    file_key: str = Field(..., min_length=5, max_length=100)
+
+
+@app.get("/api/features")
+def features() -> dict:
+    """All feature toggles with their current state."""
+    return {"features": feature_status()}
+
+
+@app.post("/api/features/{name}")
+def toggle_feature(name: str, payload: FeatureToggleRequest) -> dict:
+    """Runtime toggle override (in-memory; use env vars for persistence)."""
+    try:
+        set_runtime_override(name, payload.enabled)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"name": name, "enabled": is_enabled(name)}
+
+
+@app.get("/api/integrations")
+def integrations() -> dict:
+    """Integration status: toggle state + whether credentials are configured.
+
+    Credential values are never returned.
+    """
+    return {"integrations": [
+        {
+            "name": name,
+            "enabled": is_enabled(name),
+            "configured": client.configured(),
+            "toggle_env_var": f"FEATURE_{name.upper()}",
+        }
+        for name, client in INTEGRATION_CLIENTS.items()
+    ]}
+
+
+def _integration_client(name: str):
+    if not is_enabled(name):
+        raise HTTPException(
+            status_code=403,
+            detail=f"The {name} integration is disabled. "
+                   f"Enable it with FEATURE_{name.upper()}=true or POST /api/features/{name}.",
+        )
+    try:
+        return INTEGRATION_CLIENTS[name]()
+    except IntegrationNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/integrations/jira/import")
+def jira_import(payload: JiraImportRequest) -> dict:
+    return _integration_client("jira").import_issue(payload.issue_key.upper())
+
+
+@app.post("/api/integrations/azure-devops/import")
+def azure_import(payload: AzureImportRequest) -> dict:
+    return _integration_client("azure_devops").import_work_item(payload.work_item_id)
+
+
+@app.post("/api/integrations/slack/notify")
+def slack_notify(payload: SlackNotifyRequest) -> dict:
+    return _integration_client("slack").notify(payload.message)
+
+
+@app.post("/api/integrations/figma/file")
+def figma_file(payload: FigmaFileRequest) -> dict:
+    return _integration_client("figma").file_summary(payload.file_key)
 
 
 @app.post("/api/export")

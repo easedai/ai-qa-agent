@@ -1,0 +1,100 @@
+"""Feature toggles for optional capabilities and integrations.
+
+Every integration sits behind a toggle so it can be shipped dark, enabled
+per environment, and switched off instantly without a code change.
+
+Resolution order (highest first):
+1. Runtime override set through ``POST /api/features/{name}`` (in-memory,
+   for local/demo use; resets on restart).
+2. Environment variable ``FEATURE_<NAME>`` (``true``/``false``).
+3. The built-in default below.
+
+External integrations default to **off**: enabling one is an explicit
+decision, and credentials are still required before it can be used.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Feature:
+    name: str
+    title: str
+    description: str
+    default: bool
+
+    @property
+    def env_var(self) -> str:
+        return f"FEATURE_{self.name.upper()}"
+
+
+FEATURES: dict[str, Feature] = {
+    feature.name: feature
+    for feature in [
+        Feature("playwright", "Playwright",
+                "Playwright spec generation skill and the e2e test suite.", True),
+        Feature("github_actions", "GitHub Actions",
+                "CI workflow (Python tests, optional Playwright and Slack jobs).", True),
+        Feature("jira", "Jira",
+                "Import a Jira issue as a requirement for the QA agent.", False),
+        Feature("azure_devops", "Azure DevOps",
+                "Import an Azure DevOps work item as a requirement.", False),
+        Feature("slack", "Slack",
+                "Send QA agent summaries and CI alerts to Slack.", False),
+        Feature("figma", "Figma",
+                "Read Figma file structure to inform UI test design.", False),
+    ]
+}
+
+_runtime_overrides: dict[str, bool] = {}
+
+
+def _parse_bool(value: str) -> bool | None:
+    lowered = value.strip().lower()
+    if lowered in ("1", "true", "yes", "on"):
+        return True
+    if lowered in ("0", "false", "no", "off"):
+        return False
+    return None
+
+
+def is_enabled(name: str) -> bool:
+    if name not in FEATURES:
+        raise ValueError(f"Unknown feature: {name}. Available: {', '.join(sorted(FEATURES))}")
+    if name in _runtime_overrides:
+        return _runtime_overrides[name]
+    env_value = os.getenv(FEATURES[name].env_var)
+    if env_value is not None:
+        parsed = _parse_bool(env_value)
+        if parsed is not None:
+            return parsed
+    return FEATURES[name].default
+
+
+def set_runtime_override(name: str, enabled: bool) -> bool:
+    if name not in FEATURES:
+        raise ValueError(f"Unknown feature: {name}. Available: {', '.join(sorted(FEATURES))}")
+    _runtime_overrides[name] = enabled
+    return enabled
+
+
+def clear_runtime_overrides() -> None:
+    _runtime_overrides.clear()
+
+
+def feature_status() -> list[dict]:
+    return [
+        {
+            "name": feature.name,
+            "title": feature.title,
+            "description": feature.description,
+            "enabled": is_enabled(feature.name),
+            "env_var": feature.env_var,
+            "default": feature.default,
+            "runtime_override": _runtime_overrides.get(feature.name),
+        }
+        for feature in FEATURES.values()
+    ]
