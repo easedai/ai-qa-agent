@@ -64,7 +64,17 @@ uvicorn app.main:app --reload
 ```
 
 Open <http://127.0.0.1:8000>, click **Load sample**, then
-**Generate test cases**.
+**Generate test cases**. That serves the zero-build vanilla frontend;
+for the React + [Astryx](https://astryx.atmeta.com) design-system frontend:
+
+```bash
+cd frontend && npm ci && npm run build && cd ..
+uvicorn app.main:app --reload   # now serves the Astryx UI at /
+```
+
+`FEATURE_ASTRYX_FRONTEND=false` switches back to the vanilla UI.
+For frontend development, `cd frontend && npm run dev` proxies `/api`
+to FastAPI on port 8000.
 
 ## Enable LLM generation (optional)
 
@@ -142,7 +152,8 @@ app/
     skills.py        Reusable QA skills (boundary, coverage, Playwright, ...)
   integrations/
     clients.py       Jira, Azure DevOps, Slack and Figma clients
-  static/          index.html, styles.css, app.js
+  static/          Vanilla frontend fallback (index.html, styles.css, app.js)
+frontend/          React 19 + Vite + Astryx design-system frontend
 tests/
   test_generator.py
   test_api.py
@@ -160,7 +171,7 @@ docs/
   AGENT.md         Agent architecture and skill catalogue
   INTEGRATIONS.md  Feature toggles and integration setup
   LLM_PROVIDERS.md OpenAI, Claude, Microsoft Foundry, Bedrock
-  adr/             Architecture Decision Records (0001-0007)
+  adr/             Architecture Decision Records (0001-0008)
 examples/
   sample_requirement.md
   sample_output.json

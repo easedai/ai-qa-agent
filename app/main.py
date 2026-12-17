@@ -23,6 +23,7 @@ from .integrations import INTEGRATION_CLIENTS, IntegrationNotConfigured
 from .llm import provider_status, selected_provider_name
 
 STATIC_DIR = Path(__file__).parent / "static"
+ASTRYX_DIST_DIR = Path(__file__).parent.parent / "frontend" / "dist"
 
 app = FastAPI(
     title="AI QA Agent",
@@ -249,7 +250,14 @@ def export_test_cases(payload: ExportRequest) -> PlainTextResponse:
 
 @app.get("/")
 def index() -> FileResponse:
+    """Astryx frontend when built and toggled on; vanilla otherwise."""
+    astryx_index = ASTRYX_DIST_DIR / "index.html"
+    if is_enabled("astryx_frontend") and astryx_index.exists():
+        return FileResponse(astryx_index)
     return FileResponse(STATIC_DIR / "index.html")
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+if ASTRYX_DIST_DIR.exists():
+    app.mount("/assets", StaticFiles(directory=ASTRYX_DIST_DIR / "assets"),
+              name="astryx-assets")

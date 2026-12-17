@@ -1,6 +1,6 @@
 # ADR-0004: Vanilla JS frontend with no build step
 
-- Status: Accepted
+- Status: Superseded by ADR-0008 for the primary frontend; the vanilla UI remains as a zero-build fallback
 - Date: 2026-12-18
 
 ## Context

@@ -18,7 +18,7 @@ integration clients or the optional LLM provider.
 ```mermaid
 flowchart TB
     subgraph Client
-        UI[Web UI<br/>HTML/CSS/vanilla JS]
+        UI[Web UI<br/>React + Astryx, vanilla fallback]
         APIClient[API clients / CI]
     end
 
@@ -64,7 +64,7 @@ flowchart TB
 | Skills | `app/agent/skills.py` | One test-design technique each; pure functions over `AgentContext` | generator (gap analysis) |
 | Feature toggles | `app/features.py` | Toggle registry and resolution (runtime → env → default) | — |
 | Integrations | `app/integrations/clients.py` | Jira/Azure/Slack/Figma clients, response normalisation | httpx, env credentials |
-| Frontend | `app/static/` | Input form, results, agent trace, toggles panel, exports | API |
+| Frontend | `frontend/` (React + Astryx), `app/static/` (vanilla fallback) | Input form, results, agent trace, toggles panel, exports | API |
 | E2E tests | `e2e/`, `playwright.config.ts` | Browser-level verification | running app |
 | CI | `.github/workflows/ci.yml` | pytest always; Playwright/Slack jobs toggled | GitHub Actions |
 

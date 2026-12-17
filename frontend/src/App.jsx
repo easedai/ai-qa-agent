@@ -1,0 +1,436 @@
+import {useEffect, useMemo, useState} from 'react';
+import {Badge} from '@astryxdesign/core/Badge';
+import {Button} from '@astryxdesign/core/Button';
+import {Card} from '@astryxdesign/core/Card';
+import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
+import {Grid} from '@astryxdesign/core/Grid';
+import {Heading} from '@astryxdesign/core/Heading';
+import {HStack} from '@astryxdesign/core/HStack';
+import {Selector} from '@astryxdesign/core/Selector';
+import {Slider} from '@astryxdesign/core/Slider';
+import {Switch} from '@astryxdesign/core/Switch';
+import {Text} from '@astryxdesign/core/Text';
+import {TextArea} from '@astryxdesign/core/TextArea';
+import {TextInput} from '@astryxdesign/core/TextInput';
+import {VStack} from '@astryxdesign/core/VStack';
+
+const ALL_TYPES = [
+  'functional', 'negative', 'boundary', 'ui',
+  'api', 'security', 'performance', 'accessibility',
+];
+
+const SAMPLE = {
+  feature: 'Checkout payment',
+  requirement:
+    'As a customer, I want to pay for my cart by card at checkout so that my order is confirmed. ' +
+    'The total must include taxes and delivery. Payment errors must be shown clearly.',
+  criteria: [
+    'Valid card payment confirms the order and issues a receipt',
+    'Declined card shows an error and does not create an order',
+    'Checkout total includes taxes and delivery correctly',
+    'Submitting payment twice does not charge the customer twice',
+  ].join('\n'),
+};
+
+function download(filename, content, type) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([content], {type}));
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+export default function App() {
+  const [feature, setFeature] = useState('User login');
+  const [requirement, setRequirement] = useState('');
+  const [criteria, setCriteria] = useState('');
+  const [types, setTypes] = useState(ALL_TYPES);
+  const [maxCases, setMaxCases] = useState(20);
+  const [status, setStatus] = useState('');
+  const [engine, setEngine] = useState('Checking engine…');
+  const [current, setCurrent] = useState({feature: '', test_cases: []});
+  const [agent, setAgent] = useState(null);
+  const [features, setFeatures] = useState([]);
+  const [configured, setConfigured] = useState({});
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState(null);
+  const [priorityFilter, setPriorityFilter] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  async function loadFeatures() {
+    try {
+      const [featuresData, integrationsData] = await Promise.all([
+        (await fetch('/api/features')).json(),
+        (await fetch('/api/integrations')).json(),
+      ]);
+      setFeatures(featuresData.features);
+      setConfigured(Object.fromEntries(
+        integrationsData.integrations.map((item) => [item.name, item.configured])));
+    } catch {
+      setFeatures([]);
+    }
+  }
+
+  useEffect(() => {
+    fetch('/api/health')
+      .then((response) => response.json())
+      .then((data) => setEngine(data.llm_configured
+        ? `Engine: LLM (${data.llm_provider})`
+        : 'Engine: offline demo (configure an LLM provider)'))
+      .catch(() => setEngine('Engine: unavailable'));
+    loadFeatures();
+    try {
+      const saved = JSON.parse(localStorage.getItem('lastGeneration') || 'null');
+      if (saved?.test_cases?.length) {
+        setCurrent(saved);
+        setStatus('Restored your last generated set.');
+      }
+    } catch { /* ignore corrupt local storage */ }
+  }, []);
+
+  function payload() {
+    return {
+      feature: feature.trim(),
+      requirement: requirement.trim(),
+      acceptance_criteria: criteria.trim(),
+      test_types: types,
+      max_cases: maxCases,
+      engine: 'auto',
+    };
+  }
+
+  function validate() {
+    if (!feature.trim() || requirement.trim().length < 10) {
+      setStatus('Add a feature name and a requirement of at least a sentence.');
+      return false;
+    }
+    if (!types.length) {
+      setStatus('Select at least one test type.');
+      return false;
+    }
+    return true;
+  }
+
+  function remember(result) {
+    setCurrent(result);
+    localStorage.setItem('lastGeneration', JSON.stringify(result));
+  }
+
+  async function generate() {
+    if (!validate()) return;
+    setBusy(true);
+    setStatus('Generating…');
+    try {
+      const response = await fetch('/api/generate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload()),
+      });
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      const result = await response.json();
+      setAgent(null);
+      remember(result);
+      setStatus(`Generated ${result.test_cases.length} test cases with the ${result.engine} engine.` +
+        (result.warning ? ` ${result.warning}` : ''));
+    } catch (error) {
+      setStatus(`Could not generate test cases: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runAgent() {
+    if (!validate()) return;
+    setBusy(true);
+    setStatus('QA agent is planning and running its skills…');
+    try {
+      const response = await fetch('/api/agent/run', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          ...payload(),
+          goal: 'Generate reviewed test cases with coverage analysis, security and API checks, and Playwright automation',
+        }),
+      });
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      const result = await response.json();
+      remember({
+        feature: result.feature, engine: result.engine,
+        test_cases: result.test_cases, coverage: result.coverage,
+        risks_and_gaps: result.risks_and_gaps,
+      });
+      setAgent(result);
+      setStatus(`Agent finished ${result.trace.length} steps and generated ${result.test_cases.length} test cases.`);
+    } catch (error) {
+      setStatus(`Agent run failed: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportCases(format) {
+    if (!current.test_cases.length) {
+      setStatus('Generate test cases before exporting.');
+      return;
+    }
+    const response = await fetch('/api/export', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({format, feature: current.feature, test_cases: current.test_cases}),
+    });
+    if (!response.ok) {
+      setStatus('Export failed.');
+      return;
+    }
+    const extension = format === 'markdown' ? 'md' : format;
+    download(
+      `${(current.feature || 'test-cases').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${extension}`,
+      await response.text(), 'text/plain');
+  }
+
+  async function toggleFeature(name, enabled) {
+    await fetch(`/api/features/${name}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({enabled}),
+    });
+    loadFeatures();
+  }
+
+  const visibleCases = useMemo(() => current.test_cases.filter((tc) =>
+    (!typeFilter || tc.type === typeFilter) &&
+    (!priorityFilter || tc.priority === priorityFilter) &&
+    (!search.trim() || JSON.stringify(tc).toLowerCase().includes(search.trim().toLowerCase()))),
+  [current, search, typeFilter, priorityFilter]);
+
+  const playwright = agent?.skill_results?.find(
+    (result) => result.skill === 'playwright_generation');
+
+  return (
+    <VStack gap={5} padding={6} maxWidth={1400} className="page">
+      <HStack hAlign="between" vAlign="start" wrap="wrap" gap={4}>
+        <VStack gap={1}>
+          <Heading level={1}>AI QA Agent</Heading>
+          <Text color="secondary">
+            Turn a requirement into reviewed test cases, coverage analysis and
+            Playwright automation.
+          </Text>
+        </VStack>
+        <Badge label={engine} />
+      </HStack>
+
+      <Grid columns={{minWidth: 340, max: 2}} gap={5} align="start">
+        <Card>
+          <VStack gap={4} padding={5}>
+            <Heading level={2}>Requirement</Heading>
+            <TextInput label="Feature name" value={feature} onChange={setFeature}
+              placeholder="e.g. User login" />
+            <TextArea label="User story / requirement" value={requirement}
+              onChange={setRequirement} rows={6}
+              placeholder="As a registered user, I want to log in with my email and password so that I can access my account." />
+            <TextArea label="Acceptance criteria (one per line)" value={criteria}
+              onChange={setCriteria} rows={5}
+              placeholder={'- Valid credentials log the user in\n- Invalid password shows an error\n- Account locks after 5 failed attempts'} />
+
+            <VStack gap={2}>
+              <Text weight="semibold">Test types</Text>
+              <HStack gap={4} wrap="wrap">
+                {ALL_TYPES.map((type) => (
+                  <CheckboxInput key={type} label={type}
+                    value={types.includes(type)}
+                    onChange={(checked) => setTypes(checked
+                      ? [...types, type]
+                      : types.filter((item) => item !== type))} />
+                ))}
+              </HStack>
+            </VStack>
+
+            <Slider label={`Maximum test cases: ${maxCases}`} value={maxCases}
+              onChange={setMaxCases} min={5} max={50} step={5} />
+
+            <HStack gap={2} wrap="wrap">
+              <span data-testid="generate-btn">
+                <Button label="Generate test cases" variant="primary"
+                  isLoading={busy} onClick={generate} />
+              </span>
+              <span data-testid="agent-btn">
+                <Button label="Run QA agent" variant="secondary"
+                  isLoading={busy} onClick={runAgent} />
+              </span>
+              <Button label="Load sample" variant="ghost" onClick={() => {
+                setFeature(SAMPLE.feature);
+                setRequirement(SAMPLE.requirement);
+                setCriteria(SAMPLE.criteria);
+                setStatus('Sample loaded — now generate.');
+              }} />
+            </HStack>
+            <Text color="secondary">
+              The QA agent plans and runs skills — requirement analysis,
+              boundary values, coverage review, Playwright generation and more.
+            </Text>
+            {status && <Text role="status">{status}</Text>}
+
+            <VStack gap={3} data-testid="features-panel">
+              <Heading level={3}>Feature toggles &amp; integrations</Heading>
+              {features.length === 0 && <Text color="secondary">Loading…</Text>}
+              {features.map((item) => (
+                <span key={item.name} data-testid={`feature-${item.name}`}>
+                  <Switch
+                    label={`${item.title} — ${item.enabled ? 'on' : 'off'}${
+                      item.name in configured
+                        ? (configured[item.name] ? ' · configured' : ' · not configured')
+                        : ''}`}
+                    value={item.enabled}
+                    onChange={(checked) => toggleFeature(item.name, checked)} />
+                </span>
+              ))}
+              <Text color="secondary">
+                External integrations are off by default. Toggling here applies
+                at runtime; use FEATURE_* environment variables to persist.
+                Credentials are configured separately — see docs/INTEGRATIONS.md.
+              </Text>
+            </VStack>
+          </VStack>
+        </Card>
+
+        <VStack gap={4}>
+          <HStack hAlign="between" vAlign="center" wrap="wrap" gap={3}>
+            <Heading level={2}>Test cases</Heading>
+            <HStack gap={2} wrap="wrap">
+              <Button label="Export CSV" variant="secondary" size="sm"
+                onClick={() => exportCases('csv')} />
+              <Button label="Export Markdown" variant="secondary" size="sm"
+                onClick={() => exportCases('markdown')} />
+              <Button label="Export JSON" variant="secondary" size="sm"
+                onClick={() => exportCases('json')} />
+            </HStack>
+          </HStack>
+
+          {current.test_cases.length > 0 && current.coverage ? (
+            <Card>
+              <VStack gap={2} padding={4}>
+                <Text>
+                  <strong>{current.coverage.total} test cases</strong> for {current.feature}
+                </Text>
+                <Text color="secondary">
+                  By type: {Object.entries(current.coverage.by_type)
+                    .map(([type, count]) => `${type}: ${count}`).join(' · ')}
+                </Text>
+                <Text color="secondary">
+                  By priority: {Object.entries(current.coverage.by_priority)
+                    .map(([priority, count]) => `${priority}: ${count}`).join(' · ')}
+                </Text>
+                {current.risks_and_gaps?.length > 0 && (
+                  <VStack gap={1}>
+                    <Text weight="semibold">Risks &amp; gaps to clarify:</Text>
+                    {current.risks_and_gaps.map((gap) => (
+                      <Text key={gap} color="secondary">• {gap}</Text>
+                    ))}
+                  </VStack>
+                )}
+              </VStack>
+            </Card>
+          ) : (
+            <Text color="secondary">
+              Generate test cases to see coverage, risks and gaps here.
+            </Text>
+          )}
+
+          {agent && (
+            <Card>
+              <VStack gap={3} padding={4} data-testid="agent-panel">
+                <Heading level={3}>QA agent trace</Heading>
+                <Text>
+                  <strong>Plan:</strong>{' '}
+                  {agent.plan.map((skill) => skill.replaceAll('_', ' ')).join(' → ')}
+                </Text>
+                <VStack gap={1}>
+                  {agent.trace.map((step) => (
+                    <Text key={`${step.step}-${step.skill}`} color="secondary">
+                      {step.step}. {step.skill.replaceAll('_', ' ')} — {step.summary}
+                      {' '}({step.duration_ms} ms)
+                    </Text>
+                  ))}
+                </VStack>
+                {agent.recommendations?.length > 0 && (
+                  <VStack gap={1}>
+                    <Text weight="semibold">Recommendations:</Text>
+                    {agent.recommendations.map((item) => (
+                      <Text key={item} color="secondary">• {item}</Text>
+                    ))}
+                  </VStack>
+                )}
+                {playwright && (
+                  <VStack gap={2}>
+                    <Text>
+                      <strong>Playwright spec:</strong> {playwright.artefacts.filename}
+                    </Text>
+                    <pre className="spec">{playwright.artefacts.code}</pre>
+                    <HStack>
+                      <Button label="Download Playwright spec" variant="secondary"
+                        onClick={() => download(
+                          playwright.artefacts.filename.split('/').pop(),
+                          playwright.artefacts.code, 'text/typescript')} />
+                    </HStack>
+                  </VStack>
+                )}
+              </VStack>
+            </Card>
+          )}
+
+          <Grid columns={{minWidth: 160, max: 3}} gap={2}>
+            <TextInput label="Search test cases" isLabelHidden value={search}
+              onChange={setSearch} placeholder="Search test cases…" type="search" />
+            <Selector label="Filter by type" isLabelHidden value={typeFilter}
+              onChange={setTypeFilter} hasClear placeholder="All types"
+              options={ALL_TYPES.map((type) => ({value: type, label: type}))} />
+            <Selector label="Filter by priority" isLabelHidden value={priorityFilter}
+              onChange={setPriorityFilter} hasClear placeholder="All priorities"
+              options={['High', 'Medium', 'Low'].map((priority) => ({
+                value: priority, label: priority,
+              }))} />
+          </Grid>
+
+          {visibleCases.length === 0 && current.test_cases.length > 0 && (
+            <Text color="secondary">No test cases match the current filters.</Text>
+          )}
+          {visibleCases.map((tc) => (
+            <Card key={tc.id}>
+              <VStack gap={2} padding={4}>
+                <HStack hAlign="between" vAlign="start" gap={3}>
+                  <Heading level={3}>{tc.id} — {tc.title}</Heading>
+                  <Button label="Remove" variant="ghost" size="sm" onClick={() =>
+                    setCurrent({
+                      ...current,
+                      test_cases: current.test_cases.filter((item) => item.id !== tc.id),
+                      coverage: current.coverage
+                        ? {...current.coverage, total: current.test_cases.length - 1}
+                        : current.coverage,
+                    })} />
+                </HStack>
+                <HStack gap={2} wrap="wrap">
+                  <Badge label={tc.type} />
+                  <Badge label={`${tc.priority} priority`} />
+                  {(tc.tags || []).map((tag) => <Badge key={tag} label={tag} />)}
+                </HStack>
+                <Text><strong>Preconditions:</strong> {tc.preconditions}</Text>
+                <VStack gap={1}>
+                  <Text weight="semibold">Steps:</Text>
+                  {(tc.steps || []).map((step, index) => (
+                    <Text key={index} color="secondary">{index + 1}. {step}</Text>
+                  ))}
+                </VStack>
+                <Text><strong>Test data:</strong> {tc.test_data}</Text>
+                <Text><strong>Expected result:</strong> {tc.expected_result}</Text>
+              </VStack>
+            </Card>
+          ))}
+        </VStack>
+      </Grid>
+
+      <Text color="secondary">
+        Built for QA engineers: review every generated case before adding it to your suite.
+      </Text>
+    </VStack>
+  );
+}
