@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import io
-import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -21,6 +20,7 @@ from .agent import QAAgent, list_skills
 from .features import feature_status, is_enabled, set_runtime_override
 from .generator import TEST_TYPES, generate
 from .integrations import INTEGRATION_CLIENTS, IntegrationNotConfigured
+from .llm import provider_status, selected_provider_name
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -60,12 +60,20 @@ class AgentRunRequest(GenerateRequest):
 
 @app.get("/api/health")
 def health() -> dict:
+    provider = selected_provider_name()
     return {
         "status": "ok",
-        "llm_configured": bool(os.getenv("AI_API_KEY")),
-        "engine": "llm" if os.getenv("AI_API_KEY") else "demo",
+        "llm_configured": provider is not None,
+        "llm_provider": provider,
+        "engine": "llm" if provider else "demo",
         "test_types": list(TEST_TYPES),
     }
+
+
+@app.get("/api/llm/providers")
+def llm_providers() -> dict:
+    """LLM provider status: toggle, configured, selected. No secrets."""
+    return {"providers": provider_status(), "selected": selected_provider_name()}
 
 
 @app.post("/api/generate")

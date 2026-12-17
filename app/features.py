@@ -46,6 +46,14 @@ FEATURES: dict[str, Feature] = {
                 "Send QA agent summaries and CI alerts to Slack.", False),
         Feature("figma", "Figma",
                 "Read Figma file structure to inform UI test design.", False),
+        Feature("llm_openai", "LLM: OpenAI",
+                "OpenAI / OpenAI-compatible LLM provider.", True),
+        Feature("llm_anthropic", "LLM: Anthropic Claude",
+                "Anthropic Claude LLM provider.", False),
+        Feature("llm_azure_foundry", "LLM: Microsoft Foundry",
+                "Microsoft Foundry / Azure OpenAI LLM provider.", False),
+        Feature("llm_bedrock", "LLM: Amazon Bedrock",
+                "Amazon Bedrock LLM provider.", False),
     ]
 }
 

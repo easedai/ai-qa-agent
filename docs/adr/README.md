@@ -11,6 +11,7 @@ New decisions get the next number; superseded ADRs are marked, not deleted.
 | [0004](0004-vanilla-js-frontend.md) | Vanilla JS frontend with no build step | Accepted |
 | [0005](0005-playwright-todo-locators.md) | Generated Playwright specs use TODO locators and require human review | Accepted |
 | [0006](0006-credentials-from-environment.md) | Credentials from environment only; local-first, no auth yet | Accepted |
+| [0007](0007-multi-provider-llm.md) | Multi-provider LLM layer (OpenAI, Claude, Foundry, Bedrock) | Accepted |
 
 ## Template
 

@@ -35,8 +35,8 @@ async function checkHealth() {
   try {
     const data = await (await fetch("/api/health")).json();
     $("engineBadge").textContent = data.llm_configured
-      ? "Engine: LLM (configured)"
-      : "Engine: offline demo (add AI_API_KEY for LLM)";
+      ? `Engine: LLM (${data.llm_provider})`
+      : "Engine: offline demo (configure an LLM provider)";
   } catch {
     $("engineBadge").textContent = "Engine: unavailable";
   }

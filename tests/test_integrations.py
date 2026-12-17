@@ -61,7 +61,8 @@ def test_enabled_but_unconfigured_returns_503(monkeypatch):
 def test_features_and_integrations_endpoints():
     features = client.get("/api/features").json()["features"]
     assert {f["name"] for f in features} == {
-        "playwright", "github_actions", "jira", "azure_devops", "slack", "figma"}
+        "playwright", "github_actions", "jira", "azure_devops", "slack", "figma",
+        "llm_openai", "llm_anthropic", "llm_azure_foundry", "llm_bedrock"}
 
     toggled = client.post("/api/features/slack", json={"enabled": True})
     assert toggled.json() == {"name": "slack", "enabled": True}

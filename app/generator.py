@@ -6,10 +6,12 @@ Two engines are provided:
   so the project runs and can be demoed immediately. It analyses the
   requirement text, acceptance criteria and domain keywords (login, payment,
   search, upload, ...) and produces structured, reviewable test cases.
-* ``llm``   - an OpenAI-compatible chat-completions provider, enabled by
-  setting ``AI_API_KEY`` (see ``.env.example``). If the provider call fails
-  for any reason the demo engine is used instead and a warning is returned,
-  so generation never hard-fails in front of a user.
+* ``llm``   - a multi-provider LLM layer (OpenAI, Anthropic Claude,
+  Microsoft Foundry / Azure OpenAI, Amazon Bedrock), selected with
+  ``AI_PROVIDER`` and gated by feature toggles (see ``app/llm.py`` and
+  ``docs/LLM_PROVIDERS.md``). If the provider call fails for any reason
+  the demo engine is used instead and a warning is returned, so
+  generation never hard-fails in front of a user.
 
 Both engines return the same schema, so the API and UI do not care which one
 produced the result.
@@ -17,8 +19,6 @@ produced the result.
 
 from __future__ import annotations
 
-import json
-import os
 import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
@@ -350,7 +350,8 @@ def _coverage(cases: list[TestCase], criteria: list[str]) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# LLM engine (OpenAI-compatible), with demo fallback
+# LLM engine (multi-provider: OpenAI, Claude, Microsoft Foundry, Bedrock),
+# with demo fallback. Provider selection and toggles live in app.llm.
 # ---------------------------------------------------------------------------
 
 def _llm_prompt(feature: str, requirement: str, criteria_text: str,
@@ -369,27 +370,14 @@ def _llm_prompt(feature: str, requirement: str, criteria_text: str,
 
 def generate_llm(feature: str, requirement: str, criteria_text: str,
                  test_types: list[str], max_cases: int) -> GenerationResult:
-    import httpx  # imported lazily so the demo engine has no hard dependency
+    from .llm import get_provider
 
-    base_url = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    model = os.getenv("AI_MODEL", "gpt-4o-mini")
-    api_key = os.environ["AI_API_KEY"]
-
-    response = httpx.post(
-        f"{base_url}/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}"},
-        json={
-            "model": model,
-            "messages": [{"role": "user", "content": _llm_prompt(
-                feature, requirement, criteria_text, test_types, max_cases)}],
-            "response_format": {"type": "json_object"},
-            "temperature": 0.3,
-        },
-        timeout=60,
-    )
-    response.raise_for_status()
-    content = response.json()["choices"][0]["message"]["content"]
-    parsed = json.loads(content)
+    provider = get_provider()
+    if provider is None:
+        raise RuntimeError("No LLM provider is enabled and configured")
+    llm_response = provider.generate_json(
+        _llm_prompt(feature, requirement, criteria_text, test_types, max_cases))
+    parsed = llm_response.data
 
     cases: list[TestCase] = []
     for item in parsed.get("test_cases", [])[:max_cases]:
@@ -410,7 +398,7 @@ def generate_llm(feature: str, requirement: str, criteria_text: str,
     criteria = _clean_lines(criteria_text)
     return GenerationResult(
         feature=feature,
-        engine=f"llm:{model}",
+        engine=f"llm:{llm_response.provider}:{llm_response.model}",
         test_cases=cases,
         coverage=_coverage(cases, criteria),
         risks_and_gaps=[str(r) for r in parsed.get("risks_and_gaps", [])]
@@ -421,10 +409,12 @@ def generate_llm(feature: str, requirement: str, criteria_text: str,
 def generate(feature: str, requirement: str, criteria_text: str = "",
              test_types: list[str] | None = None, max_cases: int = 20,
              engine: str = "auto") -> GenerationResult:
-    """Generate test cases, preferring the LLM when configured."""
+    """Generate test cases, preferring the selected LLM provider."""
+    from .llm import selected_provider_name
+
     test_types = test_types or list(TEST_TYPES)
     max_cases = max(1, min(max_cases, 50))
-    if engine in ("auto", "llm") and os.getenv("AI_API_KEY"):
+    if engine in ("auto", "llm") and selected_provider_name():
         try:
             return generate_llm(feature, requirement, criteria_text, test_types, max_cases)
         except Exception as exc:  # never hard-fail in front of the user

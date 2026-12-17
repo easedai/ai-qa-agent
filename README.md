@@ -8,7 +8,10 @@ Jira, Azure DevOps, Slack and Figma.
 It works **immediately with no API key** using a built-in offline engine that
 analyses the requirement and domain keywords (login, payment, search, upload,
 cart, OTP, …). Add an API key to switch to real LLM generation through any
-OpenAI-compatible endpoint — if the LLM call fails, the app falls back to the
+LLM provider — OpenAI, Anthropic Claude, Microsoft Foundry / Azure OpenAI
+or Amazon Bedrock, each feature-toggled (see
+[docs/LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md)). If the LLM call fails, the
+app falls back to the
 offline engine instead of erroring.
 
 ## Features
@@ -39,6 +42,8 @@ offline engine instead of erroring.
   import, Slack notifications and Figma file summaries, each behind its
   own `FEATURE_*` toggle and off by default
   (see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md))
+- **Multi-provider LLM** — OpenAI, Anthropic Claude, Microsoft Foundry /
+  Azure OpenAI and Amazon Bedrock, each behind its own feature toggle
 - REST API with interactive docs at `/docs`
 
 ## Tech stack
@@ -64,16 +69,15 @@ Open <http://127.0.0.1:8000>, click **Load sample**, then
 ## Enable LLM generation (optional)
 
 ```bash
-cp .env.example .env   # then fill in AI_API_KEY
+cp .env.example .env   # then set AI_PROVIDER and that provider's credentials
 export $(grep -v '^#' .env | xargs)
 uvicorn app.main:app --reload
 ```
 
 | Variable      | Meaning                                             | Default                     |
 |---------------|-----------------------------------------------------|-----------------------------|
-| `AI_API_KEY`  | API key for an OpenAI-compatible provider           | *(unset → offline engine)*  |
-| `AI_BASE_URL` | Provider base URL                                   | `https://api.openai.com/v1` |
-| `AI_MODEL`    | Model name                                          | `gpt-4o-mini`               |
+| `AI_PROVIDER` | `openai` \| `anthropic` \| `azure` \| `bedrock` \| `auto` | `auto` |
+| Provider credentials | See [docs/LLM_PROVIDERS.md](docs/LLM_PROVIDERS.md) | *(unset → offline engine)* |
 
 The key is read from the environment only; it is never stored by the app or
 sent to the browser.
@@ -98,6 +102,7 @@ curl -X POST http://127.0.0.1:8000/api/generate \
 - `GET  /api/agent/skills` — catalogue of QA skills
 - `POST /api/agent/run` — run the QA agent (plans skills from the goal, or
   takes an explicit `skills` pipeline) and return trace + artefacts
+- `GET  /api/llm/providers` — LLM provider toggle/configured/selected status
 - `GET  /api/features` / `POST /api/features/{name}` — feature toggles
 - `GET  /api/integrations` — integration toggle + configured status
 - `POST /api/integrations/jira/import` — import a Jira issue (toggle: `FEATURE_JIRA`)
@@ -129,7 +134,8 @@ docker compose up --build
 ```text
 app/
   main.py          FastAPI app: API routes + static frontend
-  generator.py     Offline rule-based engine + LLM provider + gap analysis
+  generator.py     Offline rule-based engine + gap analysis
+  llm.py           Multi-provider LLM layer (OpenAI/Claude/Foundry/Bedrock)
   features.py      Feature toggles for every optional capability
   agent/
     orchestrator.py  QA agent: plans skills, executes them, records a trace
@@ -142,6 +148,7 @@ tests/
   test_api.py
   test_agent.py
   test_integrations.py
+  test_llm.py
 e2e/
   agent.spec.ts    Playwright end-to-end tests
 .github/workflows/
@@ -152,7 +159,8 @@ docs/
   ARCHITECTURE.md  Components, diagrams, flows, deployment, failure modes
   AGENT.md         Agent architecture and skill catalogue
   INTEGRATIONS.md  Feature toggles and integration setup
-  adr/             Architecture Decision Records (0001-0006)
+  LLM_PROVIDERS.md OpenAI, Claude, Microsoft Foundry, Bedrock
+  adr/             Architecture Decision Records (0001-0007)
 examples/
   sample_requirement.md
   sample_output.json
@@ -165,6 +173,7 @@ examples/
 - [Architecture](docs/ARCHITECTURE.md) — components, diagrams, deployment
 - [Agent & skills](docs/AGENT.md) — skill catalogue and how to add one
 - [Integrations & feature toggles](docs/INTEGRATIONS.md) — setup per integration
+- [LLM providers](docs/LLM_PROVIDERS.md) — OpenAI, Claude, Foundry, Bedrock setup
 - [Architecture Decision Records](docs/adr/README.md) — why key choices were made
 
 ## Roadmap ideas

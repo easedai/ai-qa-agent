@@ -31,7 +31,7 @@ flowchart TB
         Integrations[app/integrations/clients.py<br/>Jira · Azure · Slack · Figma]
     end
 
-    LLM[OpenAI-compatible<br/>LLM endpoint]
+    LLM[LLM provider<br/>OpenAI · Claude · Foundry · Bedrock]
     Jira[Jira Cloud]
     Azure[Azure DevOps]
     Slack[Slack]
@@ -84,7 +84,7 @@ sequenceDiagram
     participant L as LLM (optional)
     U->>API: POST /api/generate
     API->>G: generate(feature, requirement, criteria, types)
-    alt AI_API_KEY set and engine != demo
+    alt LLM provider enabled+configured and engine != demo
         G->>L: chat completions (JSON schema prompt)
         L-->>G: structured cases
     else offline or LLM failure
@@ -137,7 +137,7 @@ multi-user.
 
 All configuration is environment variables (see `.env.example`):
 
-- LLM: `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`
+- LLM: `AI_PROVIDER` plus per-provider credentials (see LLM_PROVIDERS.md)
 - Toggles: `FEATURE_PLAYWRIGHT`, `FEATURE_GITHUB_ACTIONS`,
   `FEATURE_JIRA`, `FEATURE_AZURE_DEVOPS`, `FEATURE_SLACK`,
   `FEATURE_FIGMA`
@@ -173,7 +173,7 @@ All configuration is environment variables (see `.env.example`):
   (see [AGENT.md](AGENT.md#adding-a-skill)).
 - **New integration:** client in `app/integrations/clients.py`, toggle
   in `app/features.py`, guarded route in `app/main.py`, docs + tests.
-- **New LLM provider:** any OpenAI-compatible endpoint via env vars;
+- **New LLM provider:** subclass `BaseProvider` in `app/llm.py` (see LLM_PROVIDERS.md);
   a native provider would implement the same `generate_*` contract.
 - **New export format:** branch in `POST /api/export` + UI button.
 - **Persistence:** repository layer behind the API; models above map
