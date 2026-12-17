@@ -25,6 +25,10 @@ offline engine instead of erroring.
 - Search, filter by type/priority, remove cases
 - Export to CSV (for TestRail/Zephyr/Excel import), Markdown or JSON
 - Last generated set is restored from local storage
+- **QA agent with skills** — plans and runs requirement analysis, equivalence
+  partitioning, boundary value analysis, decision tables, test-data
+  generation, API/security checks, coverage review and Playwright spec
+  generation, with a full execution trace (see [docs/AGENT.md](docs/AGENT.md))
 - REST API with interactive docs at `/docs`
 
 ## Tech stack
@@ -80,6 +84,9 @@ curl -X POST http://127.0.0.1:8000/api/generate \
 
 - `GET  /api/health` — status and which engine is active
 - `POST /api/generate` — generate test cases (`engine`: `auto` | `demo` | `llm`)
+- `GET  /api/agent/skills` — catalogue of QA skills
+- `POST /api/agent/run` — run the QA agent (plans skills from the goal, or
+  takes an explicit `skills` pipeline) and return trace + artefacts
 - `POST /api/export` — export cases as `csv`, `markdown` or `json`
 
 ## Run the tests
@@ -102,19 +109,25 @@ docker compose up --build
 app/
   main.py          FastAPI app: API routes + static frontend
   generator.py     Offline rule-based engine + LLM provider + gap analysis
+  agent/
+    orchestrator.py  QA agent: plans skills, executes them, records a trace
+    skills.py        Reusable QA skills (boundary, coverage, Playwright, ...)
   static/          index.html, styles.css, app.js
 tests/
   test_generator.py
   test_api.py
+  test_agent.py
+docs/
+  AGENT.md         Agent architecture and skill catalogue
 examples/
   sample_requirement.md
+  sample_output.json
 ```
 
 ## Roadmap ideas
 
 - Import requirements from Jira / Azure DevOps
 - Push generated cases directly to TestRail or Zephyr
-- Generate Playwright / Cypress automation skeletons from selected cases
 - Duplicate detection against an existing test suite
 - Requirement-change impact analysis (which cases need updating)
 

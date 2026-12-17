@@ -1,0 +1,706 @@
+{
+  "goal": "Generate cases with security and API checks and Playwright automation",
+  "feature": "User login",
+  "engine": "demo",
+  "plan": [
+    "requirement_analysis",
+    "equivalence_partitioning",
+    "boundary_value_analysis",
+    "decision_table",
+    "test_data_generation",
+    "api_testing",
+    "security_testing",
+    "coverage_review",
+    "playwright_generation"
+  ],
+  "trace": [
+    {
+      "step": 1,
+      "skill": "requirement_analysis",
+      "status": "completed",
+      "summary": "Requirement quality score: 85/100 (1 gap(s) found).",
+      "duration_ms": 1
+    },
+    {
+      "step": 2,
+      "skill": "equivalence_partitioning",
+      "status": "completed",
+      "summary": "Identified 2 input field(s) and their equivalence partitions.",
+      "duration_ms": 0
+    },
+    {
+      "step": 3,
+      "skill": "boundary_value_analysis",
+      "status": "completed",
+      "summary": "Found 3 numeric limit(s) to boundary-test.",
+      "duration_ms": 0
+    },
+    {
+      "step": 4,
+      "skill": "decision_table",
+      "status": "completed",
+      "summary": "Built a decision table with 3 rule(s).",
+      "duration_ms": 0
+    },
+    {
+      "step": 5,
+      "skill": "test_data_generation",
+      "status": "completed",
+      "summary": "Generated 2 test-data set(s).",
+      "duration_ms": 0
+    },
+    {
+      "step": 6,
+      "skill": "api_testing",
+      "status": "completed",
+      "summary": "API contract, error-handling and auth checks planned.",
+      "duration_ms": 0
+    },
+    {
+      "step": 7,
+      "skill": "security_testing",
+      "status": "completed",
+      "summary": "Planned 5 security check(s) for this feature.",
+      "duration_ms": 0
+    },
+    {
+      "step": 8,
+      "skill": "test_generation",
+      "status": "completed",
+      "summary": "Generated 20 test case(s) with the demo engine.",
+      "duration_ms": 0
+    },
+    {
+      "step": 9,
+      "skill": "coverage_review",
+      "status": "completed",
+      "summary": "Acceptance-criteria coverage: 100% (3/3).",
+      "duration_ms": 1
+    },
+    {
+      "step": 10,
+      "skill": "playwright_generation",
+      "status": "completed",
+      "summary": "Generated a Playwright spec skeleton with 10 test(s).",
+      "duration_ms": 0
+    }
+  ],
+  "skill_results": [
+    {
+      "skill": "requirement_analysis",
+      "summary": "Requirement quality score: 85/100 (1 gap(s) found).",
+      "findings": [
+        "Permissions/roles are not mentioned - confirm who may perform this action."
+      ],
+      "artefacts": {
+        "quality_score": 85,
+        "gaps": [
+          "Permissions/roles are not mentioned - confirm who may perform this action."
+        ],
+        "acceptance_criteria_count": 3
+      }
+    },
+    {
+      "skill": "equivalence_partitioning",
+      "summary": "Identified 2 input field(s) and their equivalence partitions.",
+      "findings": [
+        "email: test one value from each partition - valid email, missing @, missing domain, empty, very long local part.",
+        "password: test one value from each partition - meets policy, too short, no number/symbol, empty, spaces only."
+      ],
+      "artefacts": {
+        "partitions": {
+          "email": [
+            "valid email",
+            "missing @",
+            "missing domain",
+            "empty",
+            "very long local part"
+          ],
+          "password": [
+            "meets policy",
+            "too short",
+            "no number/symbol",
+            "empty",
+            "spaces only"
+          ]
+        }
+      }
+    },
+    {
+      "skill": "boundary_value_analysis",
+      "summary": "Found 3 numeric limit(s) to boundary-test.",
+      "findings": [
+        "Test boundary values [7, 8, 9] for 'at least 8'.",
+        "Test boundary values [4, 5, 6] for '5 failed attempts'.",
+        "Test boundary values [7, 8, 9] for '8 characters'."
+      ],
+      "artefacts": {
+        "limits": [
+          {
+            "kind": "min",
+            "source": "at least 8",
+            "boundary_values": [
+              7,
+              8,
+              9
+            ]
+          },
+          {
+            "kind": "limit",
+            "source": "5 failed attempts",
+            "boundary_values": [
+              4,
+              5,
+              6
+            ]
+          },
+          {
+            "kind": "limit",
+            "source": "8 characters",
+            "boundary_values": [
+              7,
+              8,
+              9
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "skill": "decision_table",
+      "summary": "Built a decision table with 3 rule(s).",
+      "findings": [
+        "R1: Valid credentials log the user in -> test both the met and not-met paths.",
+        "R2: Invalid password shows an error -> test both the met and not-met paths.",
+        "R3: Account locks after 5 failed attempts -> test both the met and not-met paths."
+      ],
+      "artefacts": {
+        "rows": [
+          {
+            "rule": "R1",
+            "condition": "Valid credentials log the user in",
+            "condition_met": "Yes",
+            "expected": "Behaviour described in the criterion",
+            "condition_not_met": "No",
+            "expected_when_not_met": "Action blocked or alternative path shown"
+          },
+          {
+            "rule": "R2",
+            "condition": "Invalid password shows an error",
+            "condition_met": "Yes",
+            "expected": "Behaviour described in the criterion",
+            "condition_not_met": "No",
+            "expected_when_not_met": "Action blocked or alternative path shown"
+          },
+          {
+            "rule": "R3",
+            "condition": "Account locks after 5 failed attempts",
+            "condition_met": "Yes",
+            "expected": "Behaviour described in the criterion",
+            "condition_not_met": "No",
+            "expected_when_not_met": "Action blocked or alternative path shown"
+          }
+        ]
+      }
+    },
+    {
+      "skill": "test_data_generation",
+      "summary": "Generated 2 test-data set(s).",
+      "findings": [
+        "emails: ['valid.user@example.com', 'invalid@', 'user@.com', '']",
+        "passwords: ['Str0ng!Pass', 'abc', 'password', '']"
+      ],
+      "artefacts": {
+        "datasets": {
+          "emails": [
+            "valid.user@example.com",
+            "invalid@",
+            "user@.com",
+            ""
+          ],
+          "passwords": [
+            "Str0ng!Pass",
+            "abc",
+            "password",
+            ""
+          ]
+        }
+      }
+    },
+    {
+      "skill": "api_testing",
+      "summary": "API contract, error-handling and auth checks planned.",
+      "findings": [
+        "Verify status codes and response schema for valid requests.",
+        "Verify 4xx error bodies for missing/malformed fields.",
+        "Verify 401/403 for unauthenticated and unauthorised requests.",
+        "Verify idempotency for retried write requests."
+      ],
+      "artefacts": {
+        "endpoints": []
+      }
+    },
+    {
+      "skill": "security_testing",
+      "summary": "Planned 5 security check(s) for this feature.",
+      "findings": [
+        "Account lockout / rate limiting after repeated failed logins.",
+        "Password policy, masked input, reset-link expiry and single use.",
+        "No account-enumeration leakage in error messages.",
+        "Authorisation: users cannot access other users' resources by ID (IDOR).",
+        "All sensitive traffic over HTTPS; secrets never logged."
+      ],
+      "artefacts": {
+        "checks": [
+          "Account lockout / rate limiting after repeated failed logins.",
+          "Password policy, masked input, reset-link expiry and single use.",
+          "No account-enumeration leakage in error messages.",
+          "Authorisation: users cannot access other users' resources by ID (IDOR).",
+          "All sensitive traffic over HTTPS; secrets never logged."
+        ]
+      }
+    },
+    {
+      "skill": "coverage_review",
+      "summary": "Acceptance-criteria coverage: 100% (3/3).",
+      "findings": [
+        "Every acceptance criterion maps to at least one test case.",
+        "Test types covered: accessibility, api, boundary, functional, negative, performance, security, ui."
+      ],
+      "artefacts": {
+        "coverage_score": 100,
+        "covered": [
+          {
+            "criterion": "Valid credentials log the user in",
+            "matched_cases": [
+              "TC-001",
+              "TC-011",
+              "TC-012",
+              "TC-013"
+            ]
+          },
+          {
+            "criterion": "Invalid password shows an error",
+            "matched_cases": [
+              "TC-002",
+              "TC-012",
+              "TC-014",
+              "TC-015",
+              "TC-016",
+              "TC-018"
+            ]
+          },
+          {
+            "criterion": "Account locks after 5 failed attempts",
+            "matched_cases": [
+              "TC-003"
+            ]
+          }
+        ],
+        "uncovered": [],
+        "types_present": [
+          "accessibility",
+          "api",
+          "boundary",
+          "functional",
+          "negative",
+          "performance",
+          "security",
+          "ui"
+        ]
+      }
+    },
+    {
+      "skill": "playwright_generation",
+      "summary": "Generated a Playwright spec skeleton with 10 test(s).",
+      "findings": [
+        "File: tests/user-login.spec.ts",
+        "Locators are TODO placeholders - replace them with real selectors."
+      ],
+      "artefacts": {
+        "filename": "tests/user-login.spec.ts",
+        "code": "import { test, expect } from '@playwright/test';\n\n// Generated by the QA agent for: User login\n// TODO: replace the TODO locators with your app's real selectors,\n// ideally data-testid attributes. Review before committing.\n\ntest.describe(\"User login\", () => {\n  test.beforeEach(async ({ page }) => {\n    await page.goto(process.env.BASE_URL ?? '/');\n  });\n\n  test(\"TC-001 - Login with valid credentials\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Open the login page\n    // TODO: await page.getByTestId('...').click();\n    // Step: Enter a registered email and correct password\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit the form\n    // TODO: await page.getByTestId('...').click();\n    // Expected: User is authenticated and redirected to the dashboard.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-002 - Login with incorrect password\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Open the login page\n    // TODO: await page.getByTestId('...').click();\n    // Step: Enter a registered email and a wrong password\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit the form\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Login is rejected with a clear error and no session is created.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-003 - Account lockout after repeated failed logins\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Attempt to log in with a wrong password repeatedly\n    // TODO: await page.getByTestId('...').click();\n    // Step: Observe the response after the limit is reached\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Further attempts are blocked or challenged (e.g. CAPTCHA/lockout) and the event is logged.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-004 - Password field masks input and blocks paste of credentials into logs\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Open the login page\n    // TODO: await page.getByTestId('...').click();\n    // Step: Type in the password field\n    // TODO: await page.getByTestId('...').click();\n    // Step: Check the field type and network payload\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Password is masked on screen and only sent over HTTPS.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-005 - Password reset link expires and is single-use\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Request a password reset\n    // TODO: await page.getByTestId('...').click();\n    // Step: Use the link once\n    // TODO: await page.getByTestId('...').click();\n    // Step: Try to reuse the same link\n    // TODO: await page.getByTestId('...').click();\n    // Expected: First use succeeds; reuse is rejected with an expiry/used-link message.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-006 - Weak password is rejected by policy\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Open the set-password form\n    // TODO: await page.getByTestId('...').click();\n    // Step: Enter a password below the policy (too short / no number)\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Validation explains the policy and the password is not saved.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-007 - Invalid email format is rejected with inline validation\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Enter a malformed email address\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit the form\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Inline validation explains the problem and submission is blocked.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-008 - Duplicate email registration is handled\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Register with an email that already has an account\n    // TODO: await page.getByTestId('...').click();\n    // Expected: User is told the account exists and offered login/reset, without leaking extra account data.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-009 - Successful registration with valid details\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Fill all required fields with valid data\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Account is created and the next step (verification/login) is clear.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-010 - Required fields cannot be submitted empty\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Leave required fields empty\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Each missing field is highlighted; no account is created.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n});\n"
+      }
+    }
+  ],
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "title": "Login with valid credentials",
+      "type": "functional",
+      "priority": "High",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Open the login page",
+        "Enter a registered email and correct password",
+        "Submit the form"
+      ],
+      "test_data": "Registered user credentials",
+      "expected_result": "User is authenticated and redirected to the dashboard.",
+      "tags": [
+        "user-login",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-002",
+      "title": "Login with incorrect password",
+      "type": "negative",
+      "priority": "High",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Open the login page",
+        "Enter a registered email and a wrong password",
+        "Submit the form"
+      ],
+      "test_data": "Registered email, wrong password",
+      "expected_result": "Login is rejected with a clear error and no session is created.",
+      "tags": [
+        "user-login",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-003",
+      "title": "Account lockout after repeated failed logins",
+      "type": "security",
+      "priority": "High",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Attempt to log in with a wrong password repeatedly",
+        "Observe the response after the limit is reached"
+      ],
+      "test_data": "Registered email, wrong password x5+",
+      "expected_result": "Further attempts are blocked or challenged (e.g. CAPTCHA/lockout) and the event is logged.",
+      "tags": [
+        "user-login",
+        "security"
+      ]
+    },
+    {
+      "id": "TC-004",
+      "title": "Password field masks input and blocks paste of credentials into logs",
+      "type": "security",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Open the login page",
+        "Type in the password field",
+        "Check the field type and network payload"
+      ],
+      "test_data": "Any password",
+      "expected_result": "Password is masked on screen and only sent over HTTPS.",
+      "tags": [
+        "user-login",
+        "security"
+      ]
+    },
+    {
+      "id": "TC-005",
+      "title": "Password reset link expires and is single-use",
+      "type": "security",
+      "priority": "High",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Request a password reset",
+        "Use the link once",
+        "Try to reuse the same link"
+      ],
+      "test_data": "Registered email",
+      "expected_result": "First use succeeds; reuse is rejected with an expiry/used-link message.",
+      "tags": [
+        "user-login",
+        "security"
+      ]
+    },
+    {
+      "id": "TC-006",
+      "title": "Weak password is rejected by policy",
+      "type": "negative",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Open the set-password form",
+        "Enter a password below the policy (too short / no number)",
+        "Submit"
+      ],
+      "test_data": "e.g. 'abc'",
+      "expected_result": "Validation explains the policy and the password is not saved.",
+      "tags": [
+        "user-login",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-007",
+      "title": "Invalid email format is rejected with inline validation",
+      "type": "negative",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Enter a malformed email address",
+        "Submit the form"
+      ],
+      "test_data": "e.g. 'user@', 'user.com'",
+      "expected_result": "Inline validation explains the problem and submission is blocked.",
+      "tags": [
+        "user-login",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-008",
+      "title": "Duplicate email registration is handled",
+      "type": "negative",
+      "priority": "High",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Register with an email that already has an account"
+      ],
+      "test_data": "Existing email",
+      "expected_result": "User is told the account exists and offered login/reset, without leaking extra account data.",
+      "tags": [
+        "user-login",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-009",
+      "title": "Successful registration with valid details",
+      "type": "functional",
+      "priority": "High",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Fill all required fields with valid data",
+        "Submit"
+      ],
+      "test_data": "New user details",
+      "expected_result": "Account is created and the next step (verification/login) is clear.",
+      "tags": [
+        "user-login",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-010",
+      "title": "Required fields cannot be submitted empty",
+      "type": "negative",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Leave required fields empty",
+        "Submit"
+      ],
+      "test_data": "Empty form",
+      "expected_result": "Each missing field is highlighted; no account is created.",
+      "tags": [
+        "user-login",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-011",
+      "title": "Verify: Valid credentials log the user in",
+      "type": "functional",
+      "priority": "High",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Navigate to the User login feature",
+        "Perform the action described in the requirement",
+        "Observe the result"
+      ],
+      "test_data": "Valid, representative data",
+      "expected_result": "The behaviour matches the requirement: Valid credentials log the user in.",
+      "tags": [
+        "user-login",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-012",
+      "title": "Invalid input is rejected - Valid credentials log the user in",
+      "type": "negative",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Navigate to the User login feature",
+        "Provide invalid or incomplete input",
+        "Submit"
+      ],
+      "test_data": "Invalid / missing values",
+      "expected_result": "Input is rejected with a clear, specific error and no partial data is saved.",
+      "tags": [
+        "user-login",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-013",
+      "title": "Boundary values - Valid credentials log the user in",
+      "type": "boundary",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Enter the minimum allowed value and submit",
+        "Enter the maximum allowed value and submit",
+        "Enter one step beyond each limit and submit"
+      ],
+      "test_data": "Min, max, min-1, max+1 values",
+      "expected_result": "Min/max are accepted; out-of-range values are rejected with a clear message.",
+      "tags": [
+        "user-login",
+        "boundary"
+      ]
+    },
+    {
+      "id": "TC-014",
+      "title": "Verify: Invalid password shows an error",
+      "type": "functional",
+      "priority": "High",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Navigate to the User login feature",
+        "Perform the action described in the requirement",
+        "Observe the result"
+      ],
+      "test_data": "Valid, representative data",
+      "expected_result": "The behaviour matches the requirement: Invalid password shows an error.",
+      "tags": [
+        "user-login",
+        "functional"
+      ]
+    },
+    {
+      "id": "TC-015",
+      "title": "Invalid input is rejected - Invalid password shows an error",
+      "type": "negative",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Navigate to the User login feature",
+        "Provide invalid or incomplete input",
+        "Submit"
+      ],
+      "test_data": "Invalid / missing values",
+      "expected_result": "Input is rejected with a clear, specific error and no partial data is saved.",
+      "tags": [
+        "user-login",
+        "negative"
+      ]
+    },
+    {
+      "id": "TC-016",
+      "title": "Boundary values - Invalid password shows an error",
+      "type": "boundary",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Enter the minimum allowed value and submit",
+        "Enter the maximum allowed value and submit",
+        "Enter one step beyond each limit and submit"
+      ],
+      "test_data": "Min, max, min-1, max+1 values",
+      "expected_result": "Min/max are accepted; out-of-range values are rejected with a clear message.",
+      "tags": [
+        "user-login",
+        "boundary"
+      ]
+    },
+    {
+      "id": "TC-017",
+      "title": "User login UI states (loading, empty, error, success)",
+      "type": "ui",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Open the feature on a slow connection",
+        "Trigger empty, error and success states in turn"
+      ],
+      "test_data": "Throttled network / empty dataset",
+      "expected_result": "Each state is shown clearly, layout does not break, and actions remain usable.",
+      "tags": [
+        "user-login",
+        "ui"
+      ]
+    },
+    {
+      "id": "TC-018",
+      "title": "User login API contract and status codes",
+      "type": "api",
+      "priority": "High",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Send a valid request and inspect the response schema",
+        "Send malformed/missing-field requests",
+        "Send a request without authentication"
+      ],
+      "test_data": "Valid payload, malformed payload, no token",
+      "expected_result": "Valid request returns 2xx with the documented schema; invalid returns 4xx with a useful error body; unauthenticated returns 401/403.",
+      "tags": [
+        "user-login",
+        "api"
+      ]
+    },
+    {
+      "id": "TC-019",
+      "title": "User login responds within the agreed budget under load",
+      "type": "performance",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Measure response time for the main action",
+        "Repeat under expected peak concurrent users"
+      ],
+      "test_data": "Peak-load test data",
+      "expected_result": "p95 response time stays within the agreed budget with no error-rate increase.",
+      "tags": [
+        "user-login",
+        "performance"
+      ]
+    },
+    {
+      "id": "TC-020",
+      "title": "User login is keyboard- and screen-reader accessible",
+      "type": "accessibility",
+      "priority": "Medium",
+      "preconditions": "User is on the User login feature with test data available.",
+      "steps": [
+        "Complete the main flow using only the keyboard",
+        "Repeat with a screen reader",
+        "Check focus order, labels and colour contrast"
+      ],
+      "test_data": "Keyboard only / screen reader",
+      "expected_result": "All actions are reachable and labelled; focus is visible; contrast meets WCAG AA.",
+      "tags": [
+        "user-login",
+        "accessibility"
+      ]
+    }
+  ],
+  "coverage": {
+    "total": 20,
+    "by_type": {
+      "functional": 4,
+      "negative": 7,
+      "security": 3,
+      "boundary": 2,
+      "ui": 1,
+      "api": 1,
+      "performance": 1,
+      "accessibility": 1
+    },
+    "by_priority": {
+      "High": 9,
+      "Medium": 11
+    },
+    "acceptance_criteria_considered": 3
+  },
+  "risks_and_gaps": [
+    "Permissions/roles are not mentioned - confirm who may perform this action."
+  ],
+  "recommendations": [
+    "Replace the Playwright TODO locators with data-testid selectors and run the spec in CI.",
+    "Review every generated case against real product behaviour before adding it to the regression suite."
+  ],
+  "warning": null
+}

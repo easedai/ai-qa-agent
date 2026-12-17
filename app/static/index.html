@@ -39,8 +39,11 @@
 
       <div class="actions">
         <button id="generateBtn" class="primary" type="button">Generate test cases</button>
+        <button id="agentBtn" type="button">Run QA agent</button>
         <button id="sampleBtn" type="button">Load sample</button>
       </div>
+      <p class="hint">The QA agent plans and runs skills — requirement analysis,
+        boundary values, coverage review, Playwright generation and more.</p>
       <p id="status" class="status" role="status"></p>
     </section>
 
@@ -55,6 +58,7 @@
       </div>
 
       <div id="summary" class="summary">Generate test cases to see coverage, risks and gaps here.</div>
+      <div id="agentPanel" class="agent-panel" hidden></div>
 
       <div class="filters">
         <input id="search" type="search" placeholder="Search test cases…" aria-label="Search test cases" />

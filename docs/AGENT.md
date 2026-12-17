@@ -1,0 +1,86 @@
+# QA Agent and Skills
+
+The project includes a transparent QA agent on top of the test-case
+generator. It does not act on a real product or modify external systems:
+it plans a pipeline of QA skills, executes them in order, and returns
+reviewable artefacts with a full trace.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Goal[Goal + requirement] --> Plan[Agent planner]
+    Plan --> S1[Requirement analysis]
+    S1 --> S2[Equivalence partitioning]
+    S2 --> S3[Boundary value analysis]
+    S3 --> S4[Decision table]
+    S4 --> S5[Test data generation]
+    S5 --> Gen[Test generation<br/>offline engine or LLM]
+    Gen --> S6[Coverage review]
+    S6 --> S7[Playwright generation]
+    S7 --> Report[Trace + cases +<br/>recommendations]
+```
+
+1. **Plan** — `QAAgent.plan()` chooses skills from the goal text
+   (for example, a goal mentioning “security” adds the security skill),
+   or uses an explicit skill list supplied by the caller.
+2. **Execute** — each skill runs in order and records a trace step with
+   its summary and duration. Skills that need test cases
+   (coverage review, Playwright generation) automatically trigger the
+   test-generation step first.
+3. **Report** — the result contains the plan, trace, per-skill findings
+   and artefacts, generated test cases, coverage, risks and
+   recommendations.
+
+## Skill catalogue
+
+| Skill | What it does |
+|---|---|
+| `requirement_analysis` | Scores requirement quality; flags ambiguity, missing error handling, permissions and limits |
+| `equivalence_partitioning` | Splits each input field (email, password, amount, file, …) into valid/invalid partitions |
+| `boundary_value_analysis` | Extracts numeric limits (“at least 8 characters”, “between 18 and 65”) and produces boundary values |
+| `decision_table` | Turns conditional acceptance criteria into decision-table rules |
+| `test_data_generation` | Produces valid/invalid data sets (emails, passwords, test cards, quantities) |
+| `api_testing` | Plans API contract, error-body, auth and idempotency checks; extracts mentioned endpoints |
+| `security_testing` | Plans feature-specific checks: lockout, OTP expiry, IDOR, XSS, upload restrictions, … |
+| `coverage_review` | Maps acceptance criteria to generated cases and reports a coverage score with gaps |
+| `playwright_generation` | Turns generated cases into a Playwright TypeScript spec skeleton with TODO locators |
+
+## API
+
+```bash
+# List skills
+curl http://127.0.0.1:8000/api/agent/skills
+
+# Run the agent (it plans from the goal)
+curl -X POST http://127.0.0.1:8000/api/agent/run \
+  -H "Content-Type: application/json" \
+  -d '{
+        "feature": "User login",
+        "requirement": "Registered users log in with email and password. The account locks after 5 failed attempts.",
+        "acceptance_criteria": "Valid credentials log the user in\nInvalid password shows an error",
+        "goal": "Generate cases with security checks and Playwright automation",
+        "engine": "auto"
+      }'
+
+# Or run an explicit pipeline
+#   "skills": ["boundary_value_analysis", "coverage_review"]
+```
+
+In the web UI, use the **Run QA agent** button to see the plan, trace,
+recommendations and the generated Playwright spec, which can be downloaded.
+
+## Adding a skill
+
+1. Write a function in `app/agent/skills.py` that takes an
+   `AgentContext` and returns a `SkillResult` (summary, findings,
+   artefacts).
+2. Register it in the `SKILLS` dictionary with a name, title and
+   description.
+3. The agent planner, `/api/agent/skills` catalogue and explicit
+   pipelines pick it up automatically. Add a test in
+   `tests/test_agent.py`.
+
+Skills should be deterministic and safe: analyse and propose, never
+modify external systems. Anything that writes to Jira, GitHub or a
+test-management tool belongs behind an explicit, reviewed integration.

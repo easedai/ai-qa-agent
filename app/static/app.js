@@ -138,6 +138,77 @@ function render() {
   });
 }
 
+async function runAgent() {
+  const payload = {
+    feature: $("feature").value.trim(),
+    requirement: $("requirement").value.trim(),
+    acceptance_criteria: $("criteria").value.trim(),
+    test_types: selectedTypes(),
+    max_cases: Number($("maxCases").value),
+    engine: "auto",
+    goal: "Generate reviewed test cases with coverage analysis, security and API checks, and Playwright automation",
+  };
+  if (!payload.feature || payload.requirement.length < 10) {
+    $("status").textContent = "Add a feature name and a requirement of at least a sentence.";
+    return;
+  }
+  $("agentBtn").disabled = true;
+  $("status").textContent = "QA agent is planning and running its skills…";
+  try {
+    const response = await fetch("/api/agent/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    const agent = await response.json();
+    current = {
+      feature: agent.feature, engine: agent.engine, test_cases: agent.test_cases,
+      coverage: agent.coverage, risks_and_gaps: agent.risks_and_gaps,
+    };
+    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    render();
+    renderAgent(agent);
+    $("status").textContent =
+      `Agent finished ${agent.trace.length} steps and generated ${agent.test_cases.length} test cases.`;
+  } catch (error) {
+    $("status").textContent = `Agent run failed: ${error.message}`;
+  } finally {
+    $("agentBtn").disabled = false;
+  }
+}
+
+function renderAgent(agent) {
+  const panel = $("agentPanel");
+  const playwright = (agent.skill_results || [])
+    .find((result) => result.skill === "playwright_generation");
+  const trace = agent.trace.map((step) => `
+    <li><span class="skill-name">${escapeHtml(step.skill.replaceAll("_", " "))}</span>
+      — ${escapeHtml(step.summary)} <em>(${step.duration_ms} ms)</em></li>`).join("");
+  const recommendations = (agent.recommendations || [])
+    .map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+  panel.innerHTML = `
+    <h3>QA agent trace</h3>
+    <p><strong>Plan:</strong> ${agent.plan.map((s) => escapeHtml(s.replaceAll("_", " "))).join(" → ")}</p>
+    <ol>${trace}</ol>
+    ${recommendations ? `<p><strong>Recommendations:</strong></p><ul>${recommendations}</ul>` : ""}
+    ${playwright ? `<p><strong>Playwright spec:</strong> ${escapeHtml(playwright.artefacts.filename)}</p>
+      <pre>${escapeHtml(playwright.artefacts.code)}</pre>
+      <button id="downloadSpec" type="button">Download Playwright spec</button>` : ""}`;
+  panel.hidden = false;
+  const download = $("downloadSpec");
+  if (download && playwright) {
+    download.addEventListener("click", () => {
+      const blob = new Blob([playwright.artefacts.code], { type: "text/typescript" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = playwright.artefacts.filename.split("/").pop();
+      link.click();
+      URL.revokeObjectURL(link.href);
+    });
+  }
+}
+
 async function exportCases(format) {
   if (!current.test_cases.length) {
     $("status").textContent = "Generate test cases before exporting.";
@@ -172,6 +243,7 @@ buildTypeChips();
 checkHealth();
 $("maxCases").addEventListener("input", () => { $("maxCasesValue").textContent = $("maxCases").value; });
 $("generateBtn").addEventListener("click", generate);
+$("agentBtn").addEventListener("click", runAgent);
 $("sampleBtn").addEventListener("click", loadSample);
 document.querySelectorAll("[data-export]").forEach((button) =>
   button.addEventListener("click", () => exportCases(button.dataset.export)));

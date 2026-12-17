@@ -12,11 +12,12 @@ import io
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .agent import QAAgent, list_skills
 from .generator import TEST_TYPES, generate
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -24,7 +25,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 app = FastAPI(
     title="AI Test-Case Generator",
     description="Turn requirements and acceptance criteria into structured, exportable test cases.",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 
@@ -41,6 +42,17 @@ class ExportRequest(BaseModel):
     format: str = Field(..., pattern="^(csv|markdown|json)$")
     feature: str = "Test cases"
     test_cases: list[dict]
+
+
+class AgentRunRequest(GenerateRequest):
+    goal: str = Field(
+        default="Generate reviewed test cases with coverage analysis and Playwright automation",
+        max_length=500,
+    )
+    skills: list[str] | None = Field(
+        default=None,
+        description="Explicit skill pipeline; omit to let the agent plan from the goal.",
+    )
 
 
 @app.get("/api/health")
@@ -63,6 +75,31 @@ def generate_test_cases(payload: GenerateRequest) -> dict:
         max_cases=payload.max_cases,
         engine=payload.engine,
     )
+    return result.to_dict()
+
+
+@app.get("/api/agent/skills")
+def agent_skills() -> dict:
+    """Catalogue of QA skills the agent can plan and run."""
+    return {"skills": list_skills()}
+
+
+@app.post("/api/agent/run")
+def run_agent(payload: AgentRunRequest) -> dict:
+    """Run the QA agent: plan skills, execute them, return trace + artefacts."""
+    try:
+        result = QAAgent().run(
+            feature=payload.feature.strip(),
+            requirement=payload.requirement.strip(),
+            acceptance_criteria=payload.acceptance_criteria.strip(),
+            goal=payload.goal.strip(),
+            test_types=payload.test_types,
+            max_cases=payload.max_cases,
+            engine=payload.engine,
+            requested_skills=payload.skills,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result.to_dict()
 
 
