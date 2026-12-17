@@ -56,7 +56,8 @@ def test_playwright_skill_generates_spec():
     result = QAAgent().run(requested_skills=["playwright_generation"], **LOGIN)
     playwright = result.skill_results[0]
     code = playwright.artefacts["code"]
-    assert "import { test, expect } from '@playwright/test';" in code
+    assert "import { test, expect } from '../fixtures';" in code
+    assert "Page } from '../pages/" in code  # Page Object Model
     assert "test.describe" in code
     assert "TC-001" in code
     assert playwright.artefacts["filename"].endswith(".spec.ts")

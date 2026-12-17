@@ -57,6 +57,12 @@ class AgentRunRequest(GenerateRequest):
         default=None,
         description="Explicit skill pipeline; omit to let the agent plan from the goal.",
     )
+    code_under_review: str = Field(
+        default="",
+        max_length=100_000,
+        description="Optional test/source code for the review skills; "
+                    "defaults to reviewing the generated Playwright suite.",
+    )
 
 
 @app.get("/api/health")
@@ -113,6 +119,7 @@ def run_agent(payload: AgentRunRequest) -> dict:
             test_types=payload.test_types,
             max_cases=payload.max_cases,
             engine=payload.engine,
+            code_under_review=payload.code_under_review,
             requested_skills=skills,
         )
     except ValueError as exc:

@@ -160,6 +160,7 @@ tests/
   test_agent.py
   test_integrations.py
   test_llm.py
+  test_review_skills.py
 e2e/
   agent.spec.ts    Playwright end-to-end tests
 .github/workflows/
@@ -171,7 +172,7 @@ docs/
   AGENT.md         Agent architecture and skill catalogue
   INTEGRATIONS.md  Feature toggles and integration setup
   LLM_PROVIDERS.md OpenAI, Claude, Microsoft Foundry, Bedrock
-  adr/             Architecture Decision Records (0001-0008)
+  adr/             Architecture Decision Records (0001-0009)
 examples/
   sample_requirement.md
   sample_output.json
@@ -185,6 +186,7 @@ examples/
 - [Agent & skills](docs/AGENT.md) — skill catalogue and how to add one
 - [Integrations & feature toggles](docs/INTEGRATIONS.md) — setup per integration
 - [LLM providers](docs/LLM_PROVIDERS.md) — OpenAI, Claude, Foundry, Bedrock setup
+- [Testing standards](docs/TESTING_STANDARDS.md) — POM, data independence, environments, tags, review skills
 - [Architecture Decision Records](docs/adr/README.md) — why key choices were made
 
 ## Roadmap ideas

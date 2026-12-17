@@ -13,6 +13,7 @@ New decisions get the next number; superseded ADRs are marked, not deleted.
 | [0006](0006-credentials-from-environment.md) | Credentials from environment only; local-first, no auth yet | Accepted |
 | [0007](0007-multi-provider-llm.md) | Multi-provider LLM layer (OpenAI, Claude, Foundry, Bedrock) | Accepted |
 | [0008](0008-astryx-frontend.md) | Astryx design system frontend (React), vanilla fallback kept | Accepted |
+| [0009](0009-testing-standards-and-review-skills.md) | Testing standards enforced by review skills | Accepted |
 
 ## Template
 

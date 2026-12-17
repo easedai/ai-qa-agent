@@ -23,7 +23,9 @@ from .skills import SKILLS, AgentContext, SkillResult
 
 # Skills that only make sense once test cases exist; the planner always
 # schedules them after the generation step.
-_POST_GENERATION_SKILLS = ("coverage_review", "playwright_generation")
+_POST_GENERATION_SKILLS = ("coverage_review", "playwright_generation",
+                          "test_code_review", "security_review",
+                          "performance_review")
 
 _DEFAULT_PIPELINE = [
     "requirement_analysis",
@@ -32,7 +34,11 @@ _DEFAULT_PIPELINE = [
     "decision_table",
     "test_data_generation",
     "coverage_review",
+    "coding_standards",
     "playwright_generation",
+    "test_code_review",
+    "security_review",
+    "performance_review",
 ]
 
 _GOAL_HINTS = {
@@ -43,6 +49,10 @@ _GOAL_HINTS = {
     "coverage": "coverage_review",
     "boundary": "boundary_value_analysis",
     "data": "test_data_generation",
+    "review": "test_code_review",
+    "performance": "performance_review",
+    "standards": "coding_standards",
+    "page object": "playwright_generation",
 }
 
 
@@ -97,13 +107,14 @@ class QAAgent:
     def run(self, *, feature: str, requirement: str, acceptance_criteria: str = "",
             goal: str = "Generate reviewed test cases with coverage analysis",
             test_types: list[str] | None = None, max_cases: int = 20,
-            engine: str = "auto",
+            engine: str = "auto", code_under_review: str = "",
             requested_skills: list[str] | None = None) -> AgentResult:
         plan = self.plan(goal, requested_skills)
         ctx = AgentContext(
             feature=feature, requirement=requirement,
             acceptance_criteria=acceptance_criteria,
             test_types=test_types or [], max_cases=max_cases, engine=engine,
+            code_under_review=code_under_review,
         )
 
         trace: list[TraceStep] = []
@@ -141,6 +152,7 @@ class QAAgent:
             except Exception as exc:  # one bad skill must not kill the run
                 result = SkillResult(skill_name, f"Skill failed: {exc}", [], {})
                 status = "failed"
+            ctx.artefacts[skill_name] = result.artefacts
             skill_results.append(result)
             trace.append(TraceStep(
                 step=step, skill=skill_name, status=status,

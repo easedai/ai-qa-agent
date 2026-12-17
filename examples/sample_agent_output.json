@@ -1,5 +1,5 @@
 {
-  "goal": "Generate cases with security and API checks and Playwright automation",
+  "goal": "Generate reviewed test cases with coverage analysis, security and API checks, and Playwright automation",
   "feature": "User login",
   "engine": "demo",
   "plan": [
@@ -11,7 +11,11 @@
     "api_testing",
     "security_testing",
     "coverage_review",
-    "playwright_generation"
+    "coding_standards",
+    "playwright_generation",
+    "test_code_review",
+    "security_review",
+    "performance_review"
   ],
   "trace": [
     {
@@ -19,7 +23,7 @@
       "skill": "requirement_analysis",
       "status": "completed",
       "summary": "Requirement quality score: 85/100 (1 gap(s) found).",
-      "duration_ms": 1
+      "duration_ms": 0
     },
     {
       "step": 2,
@@ -68,7 +72,7 @@
       "skill": "test_generation",
       "status": "completed",
       "summary": "Generated 20 test case(s) with the demo engine.",
-      "duration_ms": 0
+      "duration_ms": 103
     },
     {
       "step": 9,
@@ -79,10 +83,38 @@
     },
     {
       "step": 10,
+      "skill": "coding_standards",
+      "status": "completed",
+      "summary": "Applied 10 coding-practice standards to generated test code.",
+      "duration_ms": 0
+    },
+    {
+      "step": 11,
       "skill": "playwright_generation",
       "status": "completed",
-      "summary": "Generated a Playwright spec skeleton with 10 test(s).",
+      "summary": "Generated a Page-Object-Model Playwright suite with 10 tagged test(s) across 5 files.",
       "duration_ms": 0
+    },
+    {
+      "step": 12,
+      "skill": "test_code_review",
+      "status": "completed",
+      "summary": "Test code review of generated Playwright suite: score 90/100, 1 issue(s).",
+      "duration_ms": 1
+    },
+    {
+      "step": 13,
+      "skill": "security_review",
+      "status": "completed",
+      "summary": "Security review of generated Playwright suite: score 100/100, 0 issue(s).",
+      "duration_ms": 3
+    },
+    {
+      "step": 14,
+      "skill": "performance_review",
+      "status": "completed",
+      "summary": "Performance review of generated Playwright suite: score 100/100, 0 issue(s).",
+      "duration_ms": 1
     }
   ],
   "skill_results": [
@@ -90,12 +122,12 @@
       "skill": "requirement_analysis",
       "summary": "Requirement quality score: 85/100 (1 gap(s) found).",
       "findings": [
-        "Permissions/roles are not mentioned - confirm who may perform this action."
+        "Error/empty-state behaviour is not described - confirm messages and recovery paths."
       ],
       "artefacts": {
         "quality_score": 85,
         "gaps": [
-          "Permissions/roles are not mentioned - confirm who may perform this action."
+          "Error/empty-state behaviour is not described - confirm messages and recovery paths."
         ],
         "acceptance_criteria_count": 3
       }
@@ -131,8 +163,8 @@
       "summary": "Found 3 numeric limit(s) to boundary-test.",
       "findings": [
         "Test boundary values [7, 8, 9] for 'at least 8'.",
-        "Test boundary values [4, 5, 6] for '5 failed attempts'.",
-        "Test boundary values [7, 8, 9] for '8 characters'."
+        "Test boundary values [7, 8, 9] for '8 characters'.",
+        "Test boundary values [4, 5, 6] for '5 failed attempts'."
       ],
       "artefacts": {
         "limits": [
@@ -147,20 +179,20 @@
           },
           {
             "kind": "limit",
-            "source": "5 failed attempts",
-            "boundary_values": [
-              4,
-              5,
-              6
-            ]
-          },
-          {
-            "kind": "limit",
             "source": "8 characters",
             "boundary_values": [
               7,
               8,
               9
+            ]
+          },
+          {
+            "kind": "limit",
+            "source": "5 failed attempts",
+            "boundary_values": [
+              4,
+              5,
+              6
             ]
           }
         ]
@@ -311,15 +343,97 @@
       }
     },
     {
-      "skill": "playwright_generation",
-      "summary": "Generated a Playwright spec skeleton with 10 test(s).",
+      "skill": "coding_standards",
+      "summary": "Applied 10 coding-practice standards to generated test code.",
       "findings": [
-        "File: tests/user-login.spec.ts",
-        "Locators are TODO placeholders - replace them with real selectors."
+        "Page Object Model: locators and page actions in page objects; specs describe behaviour.",
+        "Data independence: tests create/unique their own data, run in any order and in parallel.",
+        "No hard-coding: URLs, credentials and environment values come from env/config; test data is externalised.",
+        "Tags on every test (@smoke, @regression, @<type>) so suites can be sliced with --grep.",
+        "Web-first assertions (expect(locator).toBeVisible()) - never fixed sleeps or waitForTimeout.",
+        "Resilient locators: getByRole/getByTestId over CSS/XPath; no nth-child chains.",
+        "One behaviour per test, descriptive names, arrange/act/assert structure.",
+        "No test.only, no committed secrets, no console.log debugging in committed tests.",
+        "TypeScript strictness: no implicit any; type page-object methods and fixtures.",
+        "Review gate: generated code is reviewed against this list before merging (test_code_review skill)."
+      ],
+      "artefacts": {
+        "standards": [
+          "Page Object Model: locators and page actions in page objects; specs describe behaviour.",
+          "Data independence: tests create/unique their own data, run in any order and in parallel.",
+          "No hard-coding: URLs, credentials and environment values come from env/config; test data is externalised.",
+          "Tags on every test (@smoke, @regression, @<type>) so suites can be sliced with --grep.",
+          "Web-first assertions (expect(locator).toBeVisible()) - never fixed sleeps or waitForTimeout.",
+          "Resilient locators: getByRole/getByTestId over CSS/XPath; no nth-child chains.",
+          "One behaviour per test, descriptive names, arrange/act/assert structure.",
+          "No test.only, no committed secrets, no console.log debugging in committed tests.",
+          "TypeScript strictness: no implicit any; type page-object methods and fixtures.",
+          "Review gate: generated code is reviewed against this list before merging (test_code_review skill)."
+        ]
+      }
+    },
+    {
+      "skill": "playwright_generation",
+      "summary": "Generated a Page-Object-Model Playwright suite with 10 tagged test(s) across 5 files.",
+      "findings": [
+        "Spec: tests/user-login.spec.ts",
+        "Page object: pages/UserLoginPage.ts (locators live only there)",
+        "Test data: data/user-login.json (externalised, non-secret)",
+        "Config: playwright.config.ts (TEST_ENV / BASE_URL, tags via --grep)",
+        "TODO locators must be replaced with real data-testid selectors."
       ],
       "artefacts": {
         "filename": "tests/user-login.spec.ts",
-        "code": "import { test, expect } from '@playwright/test';\n\n// Generated by the QA agent for: User login\n// TODO: replace the TODO locators with your app's real selectors,\n// ideally data-testid attributes. Review before committing.\n\ntest.describe(\"User login\", () => {\n  test.beforeEach(async ({ page }) => {\n    await page.goto(process.env.BASE_URL ?? '/');\n  });\n\n  test(\"TC-001 - Login with valid credentials\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Open the login page\n    // TODO: await page.getByTestId('...').click();\n    // Step: Enter a registered email and correct password\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit the form\n    // TODO: await page.getByTestId('...').click();\n    // Expected: User is authenticated and redirected to the dashboard.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-002 - Login with incorrect password\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Open the login page\n    // TODO: await page.getByTestId('...').click();\n    // Step: Enter a registered email and a wrong password\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit the form\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Login is rejected with a clear error and no session is created.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-003 - Account lockout after repeated failed logins\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Attempt to log in with a wrong password repeatedly\n    // TODO: await page.getByTestId('...').click();\n    // Step: Observe the response after the limit is reached\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Further attempts are blocked or challenged (e.g. CAPTCHA/lockout) and the event is logged.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-004 - Password field masks input and blocks paste of credentials into logs\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Open the login page\n    // TODO: await page.getByTestId('...').click();\n    // Step: Type in the password field\n    // TODO: await page.getByTestId('...').click();\n    // Step: Check the field type and network payload\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Password is masked on screen and only sent over HTTPS.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-005 - Password reset link expires and is single-use\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Request a password reset\n    // TODO: await page.getByTestId('...').click();\n    // Step: Use the link once\n    // TODO: await page.getByTestId('...').click();\n    // Step: Try to reuse the same link\n    // TODO: await page.getByTestId('...').click();\n    // Expected: First use succeeds; reuse is rejected with an expiry/used-link message.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-006 - Weak password is rejected by policy\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Open the set-password form\n    // TODO: await page.getByTestId('...').click();\n    // Step: Enter a password below the policy (too short / no number)\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Validation explains the policy and the password is not saved.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-007 - Invalid email format is rejected with inline validation\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Enter a malformed email address\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit the form\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Inline validation explains the problem and submission is blocked.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-008 - Duplicate email registration is handled\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Register with an email that already has an account\n    // TODO: await page.getByTestId('...').click();\n    // Expected: User is told the account exists and offered login/reset, without leaking extra account data.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-009 - Successful registration with valid details\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Fill all required fields with valid data\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Account is created and the next step (verification/login) is clear.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n  test(\"TC-010 - Required fields cannot be submitted empty\", async ({ page }) => {\n    // Preconditions: User is on the User login feature with test data available.\n    // Step: Leave required fields empty\n    // TODO: await page.getByTestId('...').click();\n    // Step: Submit\n    // TODO: await page.getByTestId('...').click();\n    // Expected: Each missing field is highlighted; no account is created.\n    await expect(page).toHaveURL(/.*/); // TODO: assert the expected result\n  });\n\n});\n"
+        "code": "import { test, expect } from '../fixtures';\nimport { UserLoginPage } from '../pages/UserLoginPage';\nimport testData from '../data/user-login.json';\n\n// Generated by the QA agent for: User login\n// Standards: Page Object Model, externalised data, env config, tags,\n// web-first assertions, no hard-coded secrets/URLs/waits.\n// See docs/TESTING_STANDARDS.md. Review TODO locators before committing.\n\n// Credentials are environment-driven, never hard-coded.\nconst credentials = {\n  email: process.env.TEST_USER_EMAIL ?? '',\n  password: process.env.TEST_USER_PASSWORD ?? '',\n};\n\n// Data independence: unique values per run so tests can run in parallel\n// and in any order, against any environment.\nconst uniqueEmail = (testInfo) =>\n  `qa+${testInfo.workerIndex}-${Date.now()}@${process.env.TEST_EMAIL_DOMAIN ?? 'example.com'}`;\n\ntest.describe(\"User login\", () => {\n  test(\"TC-001 - Login with valid credentials @smoke @regression @functional\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[0];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Open the login page\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Enter a registered email and correct password\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit the form\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: User is authenticated and redirected to the dashboard.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-002 - Login with incorrect password @smoke @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[1];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Open the login page\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Enter a registered email and a wrong password\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit the form\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Login is rejected with a clear error and no session is created.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-003 - Account lockout after repeated failed logins @smoke @regression @security\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[2];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Attempt to log in with a wrong password repeatedly\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Observe the response after the limit is reached\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Further attempts are blocked or challenged (e.g. CAPTCHA/lockout) and the event is logged.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-004 - Password field masks input and blocks paste of credentials into logs @regression @security\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[3];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Open the login page\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Type in the password field\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Check the field type and network payload\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Password is masked on screen and only sent over HTTPS.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-005 - Password reset link expires and is single-use @smoke @regression @security\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[4];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Request a password reset\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Use the link once\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Try to reuse the same link\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: First use succeeds; reuse is rejected with an expiry/used-link message.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-006 - Weak password is rejected by policy @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[5];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Open the set-password form\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Enter a password below the policy (too short / no number)\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Validation explains the policy and the password is not saved.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-007 - Invalid email format is rejected with inline validation @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[6];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Enter a malformed email address\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit the form\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Inline validation explains the problem and submission is blocked.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-008 - Duplicate email registration is handled @smoke @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[7];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Register with an email that already has an account\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: User is told the account exists and offered login/reset, without leaking extra account data.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-009 - Successful registration with valid details @smoke @regression @functional\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[8];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Fill all required fields with valid data\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Account is created and the next step (verification/login) is clear.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-010 - Required fields cannot be submitted empty @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[9];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Leave required fields empty\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Each missing field is highlighted; no account is created.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n});\n",
+        "files": {
+          "tests/user-login.spec.ts": "import { test, expect } from '../fixtures';\nimport { UserLoginPage } from '../pages/UserLoginPage';\nimport testData from '../data/user-login.json';\n\n// Generated by the QA agent for: User login\n// Standards: Page Object Model, externalised data, env config, tags,\n// web-first assertions, no hard-coded secrets/URLs/waits.\n// See docs/TESTING_STANDARDS.md. Review TODO locators before committing.\n\n// Credentials are environment-driven, never hard-coded.\nconst credentials = {\n  email: process.env.TEST_USER_EMAIL ?? '',\n  password: process.env.TEST_USER_PASSWORD ?? '',\n};\n\n// Data independence: unique values per run so tests can run in parallel\n// and in any order, against any environment.\nconst uniqueEmail = (testInfo) =>\n  `qa+${testInfo.workerIndex}-${Date.now()}@${process.env.TEST_EMAIL_DOMAIN ?? 'example.com'}`;\n\ntest.describe(\"User login\", () => {\n  test(\"TC-001 - Login with valid credentials @smoke @regression @functional\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[0];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Open the login page\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Enter a registered email and correct password\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit the form\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: User is authenticated and redirected to the dashboard.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-002 - Login with incorrect password @smoke @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[1];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Open the login page\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Enter a registered email and a wrong password\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit the form\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Login is rejected with a clear error and no session is created.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-003 - Account lockout after repeated failed logins @smoke @regression @security\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[2];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Attempt to log in with a wrong password repeatedly\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Observe the response after the limit is reached\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Further attempts are blocked or challenged (e.g. CAPTCHA/lockout) and the event is logged.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-004 - Password field masks input and blocks paste of credentials into logs @regression @security\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[3];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Open the login page\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Type in the password field\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Check the field type and network payload\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Password is masked on screen and only sent over HTTPS.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-005 - Password reset link expires and is single-use @smoke @regression @security\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[4];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Request a password reset\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Use the link once\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Try to reuse the same link\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: First use succeeds; reuse is rejected with an expiry/used-link message.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-006 - Weak password is rejected by policy @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[5];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Open the set-password form\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Enter a password below the policy (too short / no number)\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Validation explains the policy and the password is not saved.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-007 - Invalid email format is rejected with inline validation @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[6];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Enter a malformed email address\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit the form\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Inline validation explains the problem and submission is blocked.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-008 - Duplicate email registration is handled @smoke @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[7];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Register with an email that already has an account\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: User is told the account exists and offered login/reset, without leaking extra account data.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-009 - Successful registration with valid details @smoke @regression @functional\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[8];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Fill all required fields with valid data\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Account is created and the next step (verification/login) is clear.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n  test(\"TC-010 - Required fields cannot be submitted empty @regression @negative\", async ({ page }, testInfo) => {\n    const featurePage = new UserLoginPage(page);\n    const data = testData.cases[9];\n    // Preconditions: User is on the User login feature with test data available.\n    await featurePage.goto();\n    await featurePage.expectLoaded();\n    // Step: Leave required fields empty\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    // Step: Submit\n    // TODO: call a page-object method for this step, e.g.\n    // await featurePage.submit();\n    void credentials; void uniqueEmail(testInfo); void data;\n    // Expected: Each missing field is highlighted; no account is created.\n    await expect(page).toHaveURL(/.*/); // TODO: assert via page object\n  });\n\n});\n",
+          "pages/UserLoginPage.ts": "import { expect, type Locator, type Page } from '@playwright/test';\n\n/**\n * Page Object for User login.\n * Locators live here and only here; specs describe behaviour, not selectors.\n * TODO: replace TODO test ids with the app's real data-testid attributes.\n */\nexport class UserLoginPage {\n  readonly heading: Locator;\n  readonly primaryAction: Locator;\n  readonly errorMessage: Locator;\n\n  constructor(private readonly page: Page) {\n    this.heading = page.getByRole('heading', { name: /User\\ login/i });\n    this.primaryAction = page.getByTestId('TODO-primary-action');\n    this.errorMessage = page.getByTestId('TODO-error-message');\n  }\n\n  async goto(): Promise<void> {\n    // Relative path: baseURL comes from playwright.config.ts / BASE_URL env.\n    await this.page.goto('/');\n  }\n\n  async expectLoaded(): Promise<void> {\n    await expect(this.heading).toBeVisible();\n  }\n\n  async submit(): Promise<void> {\n    await this.primaryAction.click();\n  }\n\n  async expectError(message: string | RegExp): Promise<void> {\n    await expect(this.errorMessage).toContainText(message);\n  }\n}\n",
+          "data/user-login.json": "{\n  \"feature\": \"User login\",\n  \"cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Login with valid credentials\",\n      \"type\": \"functional\",\n      \"priority\": \"High\",\n      \"tags\": [\n        \"@smoke\",\n        \"@regression\",\n        \"@functional\"\n      ],\n      \"testData\": \"Registered user credentials\",\n      \"expectedResult\": \"User is authenticated and redirected to the dashboard.\"\n    },\n    {\n      \"id\": \"TC-002\",\n      \"title\": \"Login with incorrect password\",\n      \"type\": \"negative\",\n      \"priority\": \"High\",\n      \"tags\": [\n        \"@smoke\",\n        \"@regression\",\n        \"@negative\"\n      ],\n      \"testData\": \"Registered email, wrong password\",\n      \"expectedResult\": \"Login is rejected with a clear error and no session is created.\"\n    },\n    {\n      \"id\": \"TC-003\",\n      \"title\": \"Account lockout after repeated failed logins\",\n      \"type\": \"security\",\n      \"priority\": \"High\",\n      \"tags\": [\n        \"@smoke\",\n        \"@regression\",\n        \"@security\"\n      ],\n      \"testData\": \"Registered email, wrong password x5+\",\n      \"expectedResult\": \"Further attempts are blocked or challenged (e.g. CAPTCHA/lockout) and the event is logged.\"\n    },\n    {\n      \"id\": \"TC-004\",\n      \"title\": \"Password field masks input and blocks paste of credentials into logs\",\n      \"type\": \"security\",\n      \"priority\": \"Medium\",\n      \"tags\": [\n        \"@regression\",\n        \"@security\"\n      ],\n      \"testData\": \"Any password\",\n      \"expectedResult\": \"Password is masked on screen and only sent over HTTPS.\"\n    },\n    {\n      \"id\": \"TC-005\",\n      \"title\": \"Password reset link expires and is single-use\",\n      \"type\": \"security\",\n      \"priority\": \"High\",\n      \"tags\": [\n        \"@smoke\",\n        \"@regression\",\n        \"@security\"\n      ],\n      \"testData\": \"Registered email\",\n      \"expectedResult\": \"First use succeeds; reuse is rejected with an expiry/used-link message.\"\n    },\n    {\n      \"id\": \"TC-006\",\n      \"title\": \"Weak password is rejected by policy\",\n      \"type\": \"negative\",\n      \"priority\": \"Medium\",\n      \"tags\": [\n        \"@regression\",\n        \"@negative\"\n      ],\n      \"testData\": \"e.g. 'abc'\",\n      \"expectedResult\": \"Validation explains the policy and the password is not saved.\"\n    },\n    {\n      \"id\": \"TC-007\",\n      \"title\": \"Invalid email format is rejected with inline validation\",\n      \"type\": \"negative\",\n      \"priority\": \"Medium\",\n      \"tags\": [\n        \"@regression\",\n        \"@negative\"\n      ],\n      \"testData\": \"e.g. 'user@', 'user.com'\",\n      \"expectedResult\": \"Inline validation explains the problem and submission is blocked.\"\n    },\n    {\n      \"id\": \"TC-008\",\n      \"title\": \"Duplicate email registration is handled\",\n      \"type\": \"negative\",\n      \"priority\": \"High\",\n      \"tags\": [\n        \"@smoke\",\n        \"@regression\",\n        \"@negative\"\n      ],\n      \"testData\": \"Existing email\",\n      \"expectedResult\": \"User is told the account exists and offered login/reset, without leaking extra account data.\"\n    },\n    {\n      \"id\": \"TC-009\",\n      \"title\": \"Successful registration with valid details\",\n      \"type\": \"functional\",\n      \"priority\": \"High\",\n      \"tags\": [\n        \"@smoke\",\n        \"@regression\",\n        \"@functional\"\n      ],\n      \"testData\": \"New user details\",\n      \"expectedResult\": \"Account is created and the next step (verification/login) is clear.\"\n    },\n    {\n      \"id\": \"TC-010\",\n      \"title\": \"Required fields cannot be submitted empty\",\n      \"type\": \"negative\",\n      \"priority\": \"Medium\",\n      \"tags\": [\n        \"@regression\",\n        \"@negative\"\n      ],\n      \"testData\": \"Empty form\",\n      \"expectedResult\": \"Each missing field is highlighted; no account is created.\"\n    }\n  ],\n  \"note\": \"Non-secret data only. Credentials come from environment variables (TEST_USER_EMAIL / TEST_USER_PASSWORD).\"\n}\n",
+          "fixtures.ts": "import { test as base, expect } from '@playwright/test';\n\n/**\n * Shared fixtures: one place for cross-cutting setup so specs stay\n * declarative. Extend with authenticated pages, API clients, etc.\n * Environment is selected with TEST_ENV / BASE_URL (see playwright.config.ts).\n */\nexport const test = base.extend({\n  // Example: an API-ready request context could be added here.\n});\n\nexport { expect };\n",
+          "playwright.config.ts": "import { defineConfig, devices } from '@playwright/test';\n\n/**\n * Environment-driven config: the same suite runs against local, staging\n * or production by changing environment variables, never by editing code.\n *   TEST_ENV=staging BASE_URL=https://staging.example.com npx playwright test --grep @smoke\n */\nconst environments = {\n  local: 'http://127.0.0.1:8000',\n  staging: process.env.STAGING_BASE_URL ?? '',\n  production: process.env.PRODUCTION_BASE_URL ?? '',\n};\nconst testEnv = process.env.TEST_ENV ?? 'local';\n\nexport default defineConfig({\n  testDir: './tests',\n  fullyParallel: true,\n  forbidOnly: !!process.env.CI,\n  retries: process.env.CI ? 2 : 0,\n  workers: process.env.CI ? 2 : undefined,\n  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',\n  use: {\n    baseURL: process.env.BASE_URL ?? environments[testEnv],\n    trace: 'on-first-retry',\n    screenshot: 'only-on-failure',\n    video: 'retain-on-failure',\n  },\n  projects: [\n    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },\n    { name: 'mobile-chrome', use: { ...devices['Pixel 7'] } },\n  ],\n});\n"
+        }
+      }
+    },
+    {
+      "skill": "test_code_review",
+      "summary": "Test code review of generated Playwright suite: score 90/100, 1 issue(s).",
+      "findings": [
+        "[medium] line 393: Hard-coded URL - use baseURL from environment config."
+      ],
+      "artefacts": {
+        "score": 90,
+        "issues": [
+          {
+            "severity": "medium",
+            "message": "Hard-coded URL - use baseURL from environment config.",
+            "line": 393
+          }
+        ],
+        "source": "generated Playwright suite"
+      }
+    },
+    {
+      "skill": "security_review",
+      "summary": "Security review of generated Playwright suite: score 100/100, 0 issue(s).",
+      "findings": [
+        "No issues found in the generated Playwright suite."
+      ],
+      "artefacts": {
+        "score": 100,
+        "issues": [],
+        "source": "generated Playwright suite"
+      }
+    },
+    {
+      "skill": "performance_review",
+      "summary": "Performance review of generated Playwright suite: score 100/100, 0 issue(s).",
+      "findings": [
+        "No issues found in the generated Playwright suite."
+      ],
+      "artefacts": {
+        "score": 100,
+        "issues": [],
+        "source": "generated Playwright suite"
       }
     }
   ],
@@ -696,7 +810,7 @@
     "acceptance_criteria_considered": 3
   },
   "risks_and_gaps": [
-    "Permissions/roles are not mentioned - confirm who may perform this action."
+    "Error/empty-state behaviour is not described - confirm messages and recovery paths."
   ],
   "recommendations": [
     "Replace the Playwright TODO locators with data-testid selectors and run the spec in CI.",

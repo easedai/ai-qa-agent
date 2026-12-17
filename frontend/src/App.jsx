@@ -307,7 +307,7 @@ export default function App() {
           </HStack>
 
           {current.test_cases.length > 0 && current.coverage ? (
-            <Card>
+            <span data-testid="summary"><Card>
               <VStack gap={2} padding={4}>
                 <Text>
                   <strong>{current.coverage.total} test cases</strong> for {current.feature}
@@ -329,7 +329,7 @@ export default function App() {
                   </VStack>
                 )}
               </VStack>
-            </Card>
+            </Card></span>
           ) : (
             <Text color="secondary">
               Generate test cases to see coverage, risks and gaps here.
@@ -394,6 +394,7 @@ export default function App() {
           {visibleCases.length === 0 && current.test_cases.length > 0 && (
             <Text color="secondary">No test cases match the current filters.</Text>
           )}
+          <span data-testid="results" style={{display: 'contents'}}>
           {visibleCases.map((tc) => (
             <Card key={tc.id}>
               <VStack gap={2} padding={4}>
@@ -425,6 +426,7 @@ export default function App() {
               </VStack>
             </Card>
           ))}
+          </span>
         </VStack>
       </Grid>
 

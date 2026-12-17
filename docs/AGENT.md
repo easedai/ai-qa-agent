@@ -44,7 +44,11 @@ flowchart LR
 | `api_testing` | Plans API contract, error-body, auth and idempotency checks; extracts mentioned endpoints |
 | `security_testing` | Plans feature-specific checks: lockout, OTP expiry, IDOR, XSS, upload restrictions, … |
 | `coverage_review` | Maps acceptance criteria to generated cases and reports a coverage score with gaps |
-| `playwright_generation` | Turns generated cases into a Playwright TypeScript spec skeleton with TODO locators |
+| `coding_standards` | Publishes coding-practice standards (POM, data independence, tags, no hard-coding) |
+| `playwright_generation` | Generates a Page-Object-Model Playwright suite: tagged spec, page object, externalised data, fixtures, env config |
+| `test_code_review` | Reviews generated/supplied test code against practices, scored /100 |
+| `security_review` | Reviews code for secrets and unsafe patterns, scored /100 |
+| `performance_review` | Reviews test code for performance/flakiness anti-patterns, scored /100 |
 
 ## API
 

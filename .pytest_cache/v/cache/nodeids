@@ -32,5 +32,10 @@
   "tests/test_llm.py::test_llm_providers_endpoint",
   "tests/test_llm.py::test_no_provider_configured_by_default",
   "tests/test_llm.py::test_openai_provider",
-  "tests/test_llm.py::test_provider_toggle_blocks_selection"
+  "tests/test_llm.py::test_provider_toggle_blocks_selection",
+  "tests/test_review_skills.py::test_code_review",
+  "tests/test_review_skills.py::test_generated_playwright_follows_standards",
+  "tests/test_review_skills.py::test_review_skills_catch_bad_code",
+  "tests/test_review_skills.py::test_review_skills_score_generated_suite",
+  "tests/test_review_skills.py::test_skill_catalogue_includes_review_skills"
 ]
