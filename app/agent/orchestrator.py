@@ -16,7 +16,7 @@ modified: the agent produces reviewable artefacts for a QA engineer.
 from __future__ import annotations
 
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 
 from ..generator import generate
 from .skills import SKILLS, AgentContext, SkillResult

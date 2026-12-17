@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from typing import Callable
 
 
 @dataclass
@@ -113,9 +113,7 @@ def extract_limits(text: str) -> list[dict]:
             if kind == "range":
                 low, high = numbers
                 values = [low - 1, low, low + 1, high - 1, high, high + 1]
-            elif kind == "max":
-                values = [numbers[0] - 1, numbers[0], numbers[0] + 1]
-            elif kind == "min":
+            elif kind == "max" or kind == "min":
                 values = [numbers[0] - 1, numbers[0], numbers[0] + 1]
             else:
                 values = [numbers[0] - 1, numbers[0], numbers[0] + 1]

@@ -46,9 +46,20 @@ export default function App() {
   const [criteria, setCriteria] = useState('');
   const [types, setTypes] = useState(ALL_TYPES);
   const [maxCases, setMaxCases] = useState(20);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('lastGeneration') || 'null');
+      return saved?.test_cases?.length ? 'Restored your last generated set.' : '';
+    } catch { return ''; }
+  });
   const [engine, setEngine] = useState('Checking engine…');
-  const [current, setCurrent] = useState({feature: '', test_cases: []});
+  const [current, setCurrent] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('lastGeneration') || 'null');
+      if (saved?.test_cases?.length) return saved;
+    } catch { /* ignore corrupt local storage */ }
+    return {feature: '', test_cases: []};
+  });
   const [agent, setAgent] = useState(null);
   const [features, setFeatures] = useState([]);
   const [configured, setConfigured] = useState({});
@@ -78,14 +89,15 @@ export default function App() {
         ? `Engine: LLM (${data.llm_provider})`
         : 'Engine: offline demo (configure an LLM provider)'))
       .catch(() => setEngine('Engine: unavailable'));
-    loadFeatures();
-    try {
-      const saved = JSON.parse(localStorage.getItem('lastGeneration') || 'null');
-      if (saved?.test_cases?.length) {
-        setCurrent(saved);
-        setStatus('Restored your last generated set.');
-      }
-    } catch { /* ignore corrupt local storage */ }
+    // Initial feature-toggle load (async; state updates happen in callbacks).
+    Promise.all([
+      fetch('/api/features').then((response) => response.json()),
+      fetch('/api/integrations').then((response) => response.json()),
+    ]).then(([featuresData, integrationsData]) => {
+      setFeatures(featuresData.features);
+      setConfigured(Object.fromEntries(
+        integrationsData.integrations.map((item) => [item.name, item.configured])));
+    }).catch(() => setFeatures([]));
   }, []);
 
   function payload() {

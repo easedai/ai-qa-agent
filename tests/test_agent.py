@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.agent import QAAgent, list_skills
-from app.agent.skills import SKILLS, AgentContext, extract_limits
+from app.agent.skills import SKILLS, extract_limits
 from app.main import app
 
 client = TestClient(app)

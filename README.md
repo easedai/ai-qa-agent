@@ -172,7 +172,7 @@ docs/
   AGENT.md         Agent architecture and skill catalogue
   INTEGRATIONS.md  Feature toggles and integration setup
   LLM_PROVIDERS.md OpenAI, Claude, Microsoft Foundry, Bedrock
-  adr/             Architecture Decision Records (0001-0009)
+  adr/             Architecture Decision Records (0001-0010)
 examples/
   sample_requirement.md
   sample_output.json

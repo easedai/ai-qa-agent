@@ -80,7 +80,8 @@ _DOMAIN_RULES: dict[str, list[tuple]] = {
          "Registered email, wrong password", "Login is rejected with a clear error and no session is created."),
         ("Account lockout after repeated failed logins", "security", "High",
          ["Attempt to log in with a wrong password repeatedly", "Observe the response after the limit is reached"],
-         "Registered email, wrong password x5+", "Further attempts are blocked or challenged (e.g. CAPTCHA/lockout) and the event is logged."),
+         "Registered email, wrong password x5+",
+         "Further attempts are blocked or challenged (e.g. CAPTCHA/lockout) and the event is logged."),
         ("Password field masks input and blocks paste of credentials into logs", "security", "Medium",
          ["Open the login page", "Type in the password field", "Check the field type and network payload"],
          "Any password", "Password is masked on screen and only sent over HTTPS."),
@@ -153,7 +154,8 @@ _DOMAIN_RULES: dict[str, list[tuple]] = {
          "e.g. 'user@', 'user.com'", "Inline validation explains the problem and submission is blocked."),
         ("Duplicate email registration is handled", "negative", "High",
          ["Register with an email that already has an account"],
-         "Existing email", "User is told the account exists and offered login/reset, without leaking extra account data."),
+         "Existing email",
+         "User is told the account exists and offered login/reset, without leaking extra account data."),
     ],
     "register": [
         ("Successful registration with valid details", "functional", "High",
@@ -252,7 +254,8 @@ def _generic_cases(feature: str, criteria: list[str], wanted: set[str]) -> list[
             ["Send a valid request and inspect the response schema", "Send malformed/missing-field requests",
              "Send a request without authentication"],
             "Valid payload, malformed payload, no token",
-            "Valid request returns 2xx with the documented schema; invalid returns 4xx with a useful error body; unauthenticated returns 401/403.",
+            "Valid request returns 2xx with the documented schema; invalid returns 4xx "
+            "with a useful error body; unauthenticated returns 401/403.",
         ))
     if "security" in wanted:
         cases.append((

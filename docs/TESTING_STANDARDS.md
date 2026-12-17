@@ -62,6 +62,17 @@ By default they review the generated Playwright suite; pass
 Note the distinction: `security_testing` plans security tests for the
 *product*; `security_review` reviews the *code*.
 
+## Linting and SAST (enforced in CI)
+
+| Tool | Scope | Run locally | CI toggle |
+|---|---|---|---|
+| ESLint (`eslint.config.js`) | React/Astryx frontend, Playwright TS, vanilla JS; React Hooks + security plugin; bans `waitForTimeout`/`test.only` in e2e | `npm run lint` | `FEATURE_LINT` |
+| Ruff (`pyproject.toml`) | Python lint, imports, bugbear, security rules | `ruff check .` | `FEATURE_LINT` |
+| Bandit | Python SAST over `app/` | `bandit -r app -c pyproject.toml` | `FEATURE_LINT` |
+| CodeQL (`.github/workflows/codeql.yml`) | Python + JavaScript/TypeScript, `security-extended` queries | GitHub Security tab | `FEATURE_CODEQL` |
+
+See [ADR-0010](adr/0010-linting-and-sast.md).
+
 ## Generated suite layout
 
 ```
