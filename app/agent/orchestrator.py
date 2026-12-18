@@ -71,6 +71,13 @@ _GOAL_HINTS = {
     "analytics": "flaky_analysis",
     "quarantine": "flaky_analysis",
     "triage": "failure_analysis",
+    "accessibility": "accessibility_testing",
+    "a11y": "accessibility_testing",
+    "wcag": "accessibility_testing",
+    "visual": "visual_regression",
+    "screenshot": "visual_regression",
+    "k6": "performance_testing_k6",
+    "load": "performance_testing_k6",
 }
 
 

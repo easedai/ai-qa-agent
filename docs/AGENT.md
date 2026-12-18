@@ -52,6 +52,9 @@ flowchart LR
 | `playwright_healer` | **Healer agent** — bounded, human-approved repair proposals from a failure log; never skips or weakens assertions |
 | `flaky_analysis` | Summarises ingested Playwright results (`FEATURE_ANALYTICS`): flakiness scores, quarantine candidates, failure clusters, trends |
 | `duplicate_detection` | Duplicate/near-duplicate pairs within generated cases and vs `existing_cases`, with merge/keep recommendations |
+| `accessibility_testing` | WCAG 2.1 AA plan + Playwright axe-core spec (`@a11y`); `FEATURE_ACCESSIBILITY` |
+| `visual_regression` | Playwright `toHaveScreenshot` spec with masking/thresholds/per-project baselines (`@visual`); `FEATURE_VISUAL_REGRESSION` |
+| `performance_testing_k6` | k6 load script: stages, checks, p95 thresholds, env `BASE_URL`; `FEATURE_K6` |
 | `test_code_review` | Reviews generated/supplied test code against practices, scored /100 |
 | `security_review` | Reviews code for secrets and unsafe patterns, scored /100 |
 | `performance_review` | Reviews test code for performance/flakiness anti-patterns, scored /100 |

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Living document |
-| Version | 1.2.0 |
+| Version | 1.4.0 |
 | Last updated | 2026-12-18 |
 | Related | [Architecture](ARCHITECTURE.md) · [Agent & skills](AGENT.md) · [Integrations](INTEGRATIONS.md) · [ADRs](adr/README.md) |
 
@@ -113,7 +113,8 @@ REST, JSON, versioned by the app version; interactive docs at `/docs`.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/health` | Status, active engine, test types |
+| `GET /api/health` | Status, active engine, test types, hardening booleans (public) |
+| `GET /api/metrics`, `GET /api/audit` | Request counters; recent mutating actions (toggled) |
 | `POST /api/generate` | Generate test cases |
 | `GET /api/agent/skills` | Skill catalogue |
 | `POST /api/agent/run` | Run the agent (goal-planned or explicit skills) |
@@ -122,9 +123,11 @@ REST, JSON, versioned by the app version; interactive docs at `/docs`.
 | `POST /api/integrations/{jira,azure-devops,slack,figma}/…` | Integration actions |
 | `POST /api/export` | CSV / Markdown / JSON export |
 
-Error conventions: `403` integration disabled, `503` enabled but not
-configured (missing env vars named), `422` validation, `404` unknown
-feature. Validation is declarative (Pydantic) at the boundary.
+Error conventions: `401` missing/invalid API key (auth on), `403`
+integration disabled or toggles locked in production mode, `429` rate
+limited (with `Retry-After`), `503` enabled but not configured
+(missing env vars named), `422` validation, `404` unknown feature.
+Validation is declarative (Pydantic) at the boundary.
 
 ## 8. UX design
 
@@ -154,15 +157,27 @@ feature. Validation is declarative (Pydantic) at the boundary.
   *whether* something is configured, never values.
 - Integration writes are minimal (Slack message) and toggle-gated;
   imports are read-only.
-- No authentication yet: the app is local-first. Before exposing it,
-  add auth and control toggles by environment only (see ADR-0006).
+- Authentication is opt-in API-key auth (`FEATURE_AUTH`, off by
+  default for the zero-config local demo; `X-API-Key` vs
+  `QA_AGENT_API_KEY`, constant-time, fail-closed `503` if the key is
+  unset). Health and the static shell stay public; `/docs` is
+  protected when auth is on. It is a single shared key, not user
+  accounts/OAuth — serve over TLS when exposed (ADR-0016).
+- Deployed mode (`QA_AGENT_ENV=production`) locks runtime toggle
+  overrides: toggles are environment-only there.
+- Per-IP rate limiting (`FEATURE_RATE_LIMIT`), a bounded SQLite audit
+  log of mutating actions with no bodies/secrets
+  (`FEATURE_AUDIT_LOG`), request metrics (`FEATURE_METRICS`) and
+  security headers (`FEATURE_SECURITY_HEADERS`) complete the
+  hardening set; rate limit/metrics are in-memory single-instance.
 - Generated content is escaped in the UI; LLM output is parsed as JSON
   against a fixed schema, never executed.
 
 ## 11. Roadmap
 
 1. ~~Saved projects/history and edit/approve flow~~ — done (SQLite,
-   ADR-0011); PostgreSQL + auth when multi-user.
+   ADR-0011); API-key auth + hardening done (ADR-0016);
+   PostgreSQL + user accounts/OAuth when multi-user.
 2. Duplicate detection against an existing suite.
 3. TestRail/Zephyr/Xray push; Cypress generation alongside Playwright.
 4. Requirement-change impact analysis.

@@ -102,7 +102,7 @@ def test_duplicate_detection_skill_and_goal_hint():
     assert response.status_code == 200
     assert "duplicate_detection" in response.json()["plan"]
     skills = client.get("/api/agent/skills").json()["skills"]
-    assert len(skills) == 19
+    assert len(skills) == 22
     assert "duplicate_detection" in {s["name"] for s in skills}
 
 

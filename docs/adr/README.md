@@ -10,7 +10,7 @@ New decisions get the next number; superseded ADRs are marked, not deleted.
 | [0003](0003-feature-toggles.md) | Every integration behind a feature toggle, external ones off by default | Accepted |
 | [0004](0004-vanilla-js-frontend.md) | Vanilla JS frontend with no build step | Superseded by ADR-0008 (kept as fallback) |
 | [0005](0005-playwright-todo-locators.md) | Generated Playwright specs use TODO locators and require human review | Accepted |
-| [0006](0006-credentials-from-environment.md) | Credentials from environment only; local-first, no auth yet | Accepted |
+| [0006](0006-credentials-from-environment.md) | Credentials from environment only; local-first, no auth yet | Accepted (auth part superseded by ADR-0016)
 | [0007](0007-multi-provider-llm.md) | Multi-provider LLM layer (OpenAI, Claude, Foundry, Bedrock) | Accepted |
 | [0008](0008-astryx-frontend.md) | Astryx design system frontend (React), vanilla fallback kept | Accepted |
 | [0009](0009-testing-standards-and-review-skills.md) | Testing standards enforced by review skills | Accepted |
@@ -19,6 +19,8 @@ New decisions get the next number; superseded ADRs are marked, not deleted.
 | [0012](0012-openapi-input.md) | OpenAPI 3.x input for API contract test generation (JSON only) | Accepted |
 | [0013](0013-flaky-test-analytics.md) | Flaky-test analytics from Playwright JSON reports | Accepted |
 | [0014](0014-test-management-export.md) | Test-management export and duplicate detection | Accepted |
+| [0015](0015-accessibility-visual-k6-skills.md) | Accessibility, visual regression and k6 performance skills | Accepted |
+| [0016](0016-production-hardening.md) | Production hardening: API-key auth, rate limiting, env-only toggles in deployed mode, audit log, metrics, security headers | Accepted |
 
 ## Template
 

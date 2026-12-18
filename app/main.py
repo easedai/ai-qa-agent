@@ -16,10 +16,10 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import analytics, storage
+from . import analytics, hardening, storage
 from .agent import QAAgent, list_skills
 from .duplicates import DEFAULT_THRESHOLD, find_duplicates
-from .features import feature_status, is_enabled, set_runtime_override
+from .features import deployed_mode, feature_status, is_enabled, set_runtime_override
 from .generator import TEST_TYPES, generate
 from .integrations import INTEGRATION_CLIENTS, IntegrationNotConfigured
 from .llm import provider_status, selected_provider_name
@@ -32,8 +32,11 @@ app = FastAPI(
     title="AI QA Agent",
     description="QA agent with reusable skills: turn requirements into reviewed "
                 "test cases, coverage analysis and Playwright automation.",
-    version="1.2.0",
+    version="1.4.0",
 )
+
+
+app.add_middleware(hardening.HardeningMiddleware)
 
 
 class GenerateRequest(BaseModel):
@@ -139,6 +142,13 @@ def health() -> dict:
         "engine": "llm" if provider else "demo",
         "test_types": list(TEST_TYPES),
         "persistence": _persistence_enabled(),
+        "environment": hardening.environment_name(),
+        "deployed": deployed_mode(),
+        "auth_enabled": is_enabled("auth"),
+        "rate_limit_enabled": is_enabled("rate_limit"),
+        "audit_log_enabled": is_enabled("audit_log"),
+        "metrics_enabled": is_enabled("metrics"),
+        "security_headers_enabled": is_enabled("security_headers"),
     }
 
 
@@ -178,6 +188,12 @@ def run_agent(payload: AgentRunRequest) -> dict:
         # Feature toggle: the Playwright skill is removed from the pipeline.
         skills = [s for s in (skills or QAAgent().plan(payload.goal))
                   if s != "playwright_generation"]
+    for toggle, skill_name in (("accessibility", "accessibility_testing"),
+                               ("visual_regression", "visual_regression"),
+                               ("k6", "performance_testing_k6")):
+        if not is_enabled(toggle):
+            skills = [s for s in (skills or QAAgent().plan(payload.goal))
+                      if s != skill_name]
     try:
         result = QAAgent().run(
             feature=payload.feature.strip(),
@@ -273,12 +289,51 @@ class FigmaFileRequest(BaseModel):
 @app.get("/api/features")
 def features() -> dict:
     """All feature toggles with their current state."""
-    return {"features": feature_status()}
+    return {"features": feature_status(),
+            "environment": hardening.environment_name(),
+            "deployed": deployed_mode(), "locked": deployed_mode()}
+
+
+@app.get("/api/metrics")
+def metrics() -> dict:
+    """In-memory request counters (single-instance; FEATURE_METRICS)."""
+    if not is_enabled("metrics"):
+        raise HTTPException(
+            status_code=403,
+            detail="Metrics are disabled. Enable them with "
+                   "FEATURE_METRICS=true or POST /api/features/metrics.")
+    return hardening.metrics_snapshot()
+
+
+@app.get("/api/audit")
+def audit(limit: int = 100) -> dict:
+    """Recent audit-log entries, newest first (FEATURE_AUDIT_LOG).
+
+    Protected by API-key auth when FEATURE_AUTH is on (middleware).
+    Entries contain no request bodies or credentials.
+    """
+    if not is_enabled("audit_log"):
+        raise HTTPException(
+            status_code=403,
+            detail="Audit log is disabled. Enable it with "
+                   "FEATURE_AUDIT_LOG=true or POST /api/features/audit_log.")
+    return {"entries": hardening.list_audit(limit=limit)}
 
 
 @app.post("/api/features/{name}")
 def toggle_feature(name: str, payload: FeatureToggleRequest) -> dict:
-    """Runtime toggle override (in-memory; use env vars for persistence)."""
+    """Runtime toggle override (in-memory; use env vars for persistence).
+
+    Locked in deployed mode (QA_AGENT_ENV=production): toggles are
+    controlled by environment variables only there.
+    """
+    if deployed_mode():
+        raise HTTPException(
+            status_code=403,
+            detail="Feature toggles are locked in deployed mode "
+                   "(QA_AGENT_ENV=production) and are controlled by "
+                   "environment variables only (FEATURE_<NAME>). "
+                   "Change the environment and restart to change a toggle.")
     try:
         set_runtime_override(name, payload.enabled)
     except ValueError as exc:

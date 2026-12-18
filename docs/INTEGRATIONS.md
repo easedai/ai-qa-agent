@@ -14,10 +14,17 @@ shipped dark, enabled per environment, and switched off instantly.
 | TestRail | `FEATURE_TESTRAIL` | off | Push approved cases to TestRail |
 | Zephyr Scale | `FEATURE_ZEPHYR` | off | Push approved cases to Zephyr Scale |
 | Xray | `FEATURE_XRAY` | off | Push approved cases to Xray |
+| API-key authentication | `FEATURE_AUTH` | off | Require `X-API-Key` (`QA_AGENT_API_KEY`) on API routes; health + static shell public |
+| Rate limiting | `FEATURE_RATE_LIMIT` | off | Per-IP limit on API routes (`QA_AGENT_RATE_LIMIT` per window); in-memory |
+| Audit log | `FEATURE_AUDIT_LOG` | on | Mutating API actions to SQLite (no bodies/secrets); `GET /api/audit` |
+| Metrics | `FEATURE_METRICS` | on | Request counters at `GET /api/metrics`; in-memory |
+| Security headers | `FEATURE_SECURITY_HEADERS` | on | nosniff / frame-options / referrer-policy headers |
 
 Toggle resolution: runtime override (`POST /api/features/{name}`, also in
 the web UI) → environment variable → built-in default. External
 integrations default to **off** and still need credentials after enabling.
+In deployed mode (`QA_AGENT_ENV=production`) runtime overrides are
+locked (`403`) and ignored — toggles are environment-only (ADR-0016).
 
 Check status (never returns credential values):
 
@@ -177,5 +184,6 @@ curl -X POST http://127.0.0.1:8000/api/cases/duplicates \
 - Credentials are read from environment variables only — never accepted
   in API requests, never returned by status endpoints, never logged.
 - Runtime toggle overrides are in-memory and intended for local/demo
-  use; in a deployed environment, control toggles with environment
-  variables and put the app behind authentication before exposing it.
+  use; set `QA_AGENT_ENV=production` when deployed so toggles are
+  env-only, enable `FEATURE_AUTH` with a strong `QA_AGENT_API_KEY`,
+  and serve over TLS (see the README production checklist, ADR-0016).

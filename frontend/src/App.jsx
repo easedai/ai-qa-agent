@@ -32,6 +32,14 @@ const SAMPLE = {
   ].join('\n'),
 };
 
+// API key (FEATURE_AUTH): sessionStorage only, sent as X-API-Key.
+function apiFetch(url, options = {}) {
+  const apiKey = sessionStorage.getItem('qaAgentApiKey') || '';
+  const headers = {...(options.headers || {}),
+    ...(apiKey ? {'X-API-Key': apiKey} : {})};
+  return fetch(url, {...options, headers});
+}
+
 function download(filename, content, type) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([content], {type}));
@@ -68,6 +76,8 @@ export default function App() {
   const [priorityFilter, setPriorityFilter] = useState(null);
   const [busy, setBusy] = useState(false);
   const [reviewer, setReviewer] = useState('');
+  const [apiKey, setApiKey] = useState(
+    () => sessionStorage.getItem('qaAgentApiKey') || '');
   const [history, setHistory] = useState(null);
   const [openapiSpec, setOpenapiSpec] = useState('');
   const [openapiResult, setOpenapiResult] = useState(null);
@@ -78,8 +88,8 @@ export default function App() {
   async function loadFeatures() {
     try {
       const [featuresData, integrationsData] = await Promise.all([
-        (await fetch('/api/features')).json(),
-        (await fetch('/api/integrations')).json(),
+        (await apiFetch('/api/features')).json(),
+        (await apiFetch('/api/integrations')).json(),
       ]);
       setFeatures(featuresData.features);
       setConfigured(Object.fromEntries(
@@ -90,7 +100,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    fetch('/api/health')
+    apiFetch('/api/health')
       .then((response) => response.json())
       .then((data) => setEngine(data.llm_configured
         ? `Engine: LLM (${data.llm_provider})`
@@ -98,19 +108,19 @@ export default function App() {
       .catch(() => setEngine('Engine: unavailable'));
     // Initial feature-toggle load (async; state updates happen in callbacks).
     Promise.all([
-      fetch('/api/features').then((response) => response.json()),
-      fetch('/api/integrations').then((response) => response.json()),
+      apiFetch('/api/features').then((response) => response.json()),
+      apiFetch('/api/integrations').then((response) => response.json()),
     ]).then(([featuresData, integrationsData]) => {
       setFeatures(featuresData.features);
       setConfigured(Object.fromEntries(
         integrationsData.integrations.map((item) => [item.name, item.configured])));
     }).catch(() => setFeatures([]));
     Promise.all([
-      fetch('/api/analytics/summary').then((r) => (r.ok ? r.json() : Promise.reject(new Error('off')))),
-      fetch('/api/analytics/flaky?limit=10').then((r) => r.json()),
+      apiFetch('/api/analytics/summary').then((r) => (r.ok ? r.json() : Promise.reject(new Error('off')))),
+      apiFetch('/api/analytics/flaky?limit=10').then((r) => r.json()),
     ]).then(([summary, flaky]) => setAnalytics({summary, flaky: flaky.tests}))
       .catch(() => setAnalytics(false));
-    fetch('/api/runs?limit=10')
+    apiFetch('/api/runs?limit=10')
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('off'))))
       .then((data) => setHistory(data.runs))
       .catch(() => setHistory(false));
@@ -147,7 +157,7 @@ export default function App() {
 
   async function loadHistory() {
     try {
-      const response = await fetch('/api/runs?limit=10');
+      const response = await apiFetch('/api/runs?limit=10');
       if (!response.ok) throw new Error('persistence off');
       setHistory((await response.json()).runs);
     } catch {
@@ -157,7 +167,7 @@ export default function App() {
 
   async function loadRun(runId) {
     try {
-      const run = await (await fetch(`/api/runs/${runId}`)).json();
+      const run = await (await apiFetch(`/api/runs/${runId}`)).json();
       setAgent(null);
       remember({
         feature: run.feature, engine: run.engine, test_cases: run.test_cases,
@@ -172,7 +182,7 @@ export default function App() {
 
   async function reviewCase(tc, status) {
     try {
-      const response = await fetch(`/api/cases/${tc.db_id}`, {
+      const response = await apiFetch(`/api/cases/${tc.db_id}`, {
         method: 'PATCH',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({status, reviewer: reviewer.trim()}),
@@ -195,7 +205,7 @@ export default function App() {
     setBusy(true);
     setStatus('Generating…');
     try {
-      const response = await fetch('/api/generate', {
+      const response = await apiFetch('/api/generate', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload()),
@@ -219,7 +229,7 @@ export default function App() {
     setBusy(true);
     setStatus('QA agent is planning and running its skills…');
     try {
-      const response = await fetch('/api/agent/run', {
+      const response = await apiFetch('/api/agent/run', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
@@ -254,7 +264,7 @@ export default function App() {
     setBusy(true);
     setStatus('Generating API tests from OpenAPI spec…');
     try {
-      const response = await fetch('/api/openapi/generate', {
+      const response = await apiFetch('/api/openapi/generate', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({spec: openapiSpec.trim(), max_cases: 100}),
@@ -276,7 +286,7 @@ export default function App() {
   async function loadAnalytics() {
     try {
       const [summaryResponse, flakyResponse] = await Promise.all([
-        fetch('/api/analytics/summary'), fetch('/api/analytics/flaky?limit=10'),
+        apiFetch('/api/analytics/summary'), apiFetch('/api/analytics/flaky?limit=10'),
       ]);
       if (!summaryResponse.ok) throw new Error('off');
       setAnalytics({
@@ -302,7 +312,7 @@ export default function App() {
     }
     setBusy(true);
     try {
-      const response = await fetch('/api/analytics/ingest', {
+      const response = await apiFetch('/api/analytics/ingest', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({report, run_label: analyticsLabel.trim()}),
@@ -323,7 +333,7 @@ export default function App() {
       setStatus('Generate test cases before exporting.');
       return;
     }
-    const response = await fetch('/api/export', {
+    const response = await apiFetch('/api/export', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({format, feature: current.feature, test_cases: current.test_cases}),
@@ -346,7 +356,7 @@ export default function App() {
     const body = current.run_id
       ? {run_id: current.run_id}
       : {test_cases: current.test_cases};
-    const response = await fetch(`/api/integrations/${integration}/push`, {
+    const response = await apiFetch(`/api/integrations/${integration}/push`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body),
@@ -362,7 +372,7 @@ export default function App() {
       setStatus('Generate test cases before checking duplicates.');
       return;
     }
-    const response = await fetch('/api/cases/duplicates', {
+    const response = await apiFetch('/api/cases/duplicates', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
@@ -377,7 +387,7 @@ export default function App() {
   }
 
   async function toggleFeature(name, enabled) {
-    await fetch(`/api/features/${name}`, {
+    await apiFetch(`/api/features/${name}`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({enabled}),
@@ -479,6 +489,15 @@ export default function App() {
               </Text>
             </VStack>
 
+            <span data-testid="api-key">
+              <TextInput label="API key (only if auth is on)" type="password"
+                value={apiKey} autoComplete="off" placeholder="X-API-Key"
+                onChange={(value) => {
+                  setApiKey(value);
+                  if (value) sessionStorage.setItem('qaAgentApiKey', value);
+                  else sessionStorage.removeItem('qaAgentApiKey');
+                }} />
+            </span>
             <TextInput label="Reviewer name (for approve/reject)" value={reviewer}
               onChange={setReviewer} placeholder="e.g. Md" />
 

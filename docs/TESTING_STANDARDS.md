@@ -62,6 +62,26 @@ By default they review the generated Playwright suite; pass
 Note the distinction: `security_testing` plans security tests for the
 *product*; `security_review` reviews the *code*.
 
+## Accessibility, visual regression and load testing
+
+- **Accessibility (`@a11y`)**: axe-core scans (`@axe-core/playwright`,
+  WCAG 2.1 AA tags) in the Playwright suite, plus manual keyboard and
+  screen-reader checks — automation catches only part of WCAG.
+  `npx playwright test --grep @a11y`
+- **Visual regression (`@visual`)**: `toHaveScreenshot` with dynamic
+  content masked, `maxDiffPixelRatio` threshold, animations disabled,
+  per-project baselines committed after human review
+  (`--update-snapshots` on first run). Excluded from `@smoke`:
+  rendering is environment-sensitive.
+- **Load (k6)**: staged ramp/spike scripts with checks and thresholds
+  (p95 latency, error rate) that fail the run; `BASE_URL`/`API_TOKEN`
+  from environment; staging by default, production only with approval.
+
+Skills: `accessibility_testing`, `visual_regression`,
+`performance_testing_k6` (toggles `FEATURE_ACCESSIBILITY`,
+`FEATURE_VISUAL_REGRESSION`, `FEATURE_K6`). See
+[ADR-0015](adr/0015-accessibility-visual-k6-skills.md).
+
 ## Linting and SAST (enforced in CI)
 
 | Tool | Scope | Run locally | CI toggle |

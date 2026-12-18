@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Living document |
-| Version | 1.2.0 |
+| Version | 1.4.0 |
 | Last updated | 2026-12-18 |
 | Related | [Design](DESIGN.md) · [Agent & skills](AGENT.md) · [Integrations](INTEGRATIONS.md) · [ADRs](adr/README.md) |
 
@@ -134,8 +134,11 @@ coverage, risks per generate/agent execution) and `test_cases`
 - `Feature` — name, title, description, default; state resolved at
   call time.
 
-PostgreSQL behind the same storage interface is the multi-user
-step (with auth/hardening); SQLite is single-writer by design.
+The `audit_log` table (ADR-0016) lives in the same database:
+mutating API actions with timestamp/method/path/status/client/auth
+outcome, no bodies or secrets, bounded retention. PostgreSQL behind
+the same storage interface is the multi-user step; SQLite is
+single-writer by design.
 
 ## 5. Configuration
 
@@ -144,7 +147,14 @@ All configuration is environment variables (see `.env.example`):
 - LLM: `AI_PROVIDER` plus per-provider credentials (see LLM_PROVIDERS.md)
 - Toggles: `FEATURE_PLAYWRIGHT`, `FEATURE_GITHUB_ACTIONS`,
   `FEATURE_JIRA`, `FEATURE_AZURE_DEVOPS`, `FEATURE_SLACK`,
-  `FEATURE_FIGMA`, `FEATURE_PERSISTENCE`
+  `FEATURE_FIGMA`, `FEATURE_PERSISTENCE`, plus hardening toggles
+  `FEATURE_AUTH` / `FEATURE_RATE_LIMIT` (off by default),
+  `FEATURE_AUDIT_LOG` / `FEATURE_METRICS` /
+  `FEATURE_SECURITY_HEADERS` (on by default) — see ADR-0016
+- Hardening: `QA_AGENT_ENV` (`local` default; `production` locks
+  runtime toggle overrides to env-only), `QA_AGENT_API_KEY`,
+  `QA_AGENT_RATE_LIMIT` + `QA_AGENT_RATE_LIMIT_WINDOW_SECONDS`,
+  `QA_AGENT_AUDIT_LOG_MAX_ENTRIES`
 - Persistence: `QA_AGENT_DB_PATH` or `DATABASE_URL`
   (default `data/ai_qa_agent.db`, gitignored)
 - Integration credentials: `JIRA_*`, `AZURE_DEVOPS_*`, `SLACK_*`,
@@ -157,9 +167,11 @@ All configuration is environment variables (see `.env.example`):
 - **CI:** GitHub Actions — pytest job always; Playwright job gated by
   repository variable `FEATURE_PLAYWRIGHT` or manual dispatch input;
   Slack failure alert gated by `FEATURE_SLACK` + webhook secret.
-- The service is stateless per request (except runtime toggle
-  overrides), so it scales horizontally once toggles are env-controlled
-  and auth is added.
+- **Production:** `QA_AGENT_ENV=production` (env-only toggles),
+  `FEATURE_AUTH=true` + `QA_AGENT_API_KEY`, `FEATURE_RATE_LIMIT=true`,
+  TLS via reverse proxy (ADR-0016 checklist in the README). Rate
+  limiting/metrics are in-memory per process, so multi-replica
+  deployments count per instance until a shared store is added.
 
 ## 7. Failure modes and handling
 
@@ -172,6 +184,9 @@ All configuration is environment variables (see `.env.example`):
 | One skill throws | Trace records `failed`, remaining skills still run |
 | Invalid request | `422` from Pydantic validation |
 | Unknown skill/feature | `422` / `404` listing valid options |
+| Auth on, key missing/wrong | `401`; auth on but `QA_AGENT_API_KEY` unset → `503` (fail closed) |
+| Rate limit exceeded | `429` with `Retry-After` (health exempt) |
+| Runtime toggle in production mode | `403` — toggles are env-only |
 
 ## 8. Extension points
 

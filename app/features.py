@@ -5,7 +5,8 @@ per environment, and switched off instantly without a code change.
 
 Resolution order (highest first):
 1. Runtime override set through ``POST /api/features/{name}`` (in-memory,
-   for local/demo use; resets on restart).
+   for local/demo use; resets on restart). Ignored in deployed mode
+   (``QA_AGENT_ENV=production``), where toggles are env-only (ADR-0016).
 2. Environment variable ``FEATURE_<NAME>`` (``true``/``false``).
 3. The built-in default below.
 
@@ -71,6 +72,29 @@ FEATURES: dict[str, Feature] = {
         Feature("analytics", "Flaky-test analytics",
                 "Ingest Playwright JSON reports; flakiness scoring, "
                 "failure clusters and pass-rate trends.", True),
+        Feature("accessibility", "Accessibility testing",
+                "WCAG/axe-core accessibility skill and e2e @a11y spec.", True),
+        Feature("visual_regression", "Visual regression",
+                "Playwright screenshot visual-regression skill/spec.", True),
+        Feature("k6", "Performance testing (k6)",
+                "k6 load-test script generation skill.", True),
+        Feature("auth", "API-key authentication",
+                "Require X-API-Key (QA_AGENT_API_KEY) on API routes; "
+                "health and the static shell stay public. Off by "
+                "default for the zero-config local demo.", False),
+        Feature("rate_limit", "Rate limiting",
+                "Per-client-IP request limit on API routes "
+                "(QA_AGENT_RATE_LIMIT per window). In-memory, "
+                "single-instance.", False),
+        Feature("audit_log", "Audit log",
+                "Record mutating API actions (no bodies/secrets) to "
+                "SQLite with bounded retention; GET /api/audit.", True),
+        Feature("metrics", "Metrics",
+                "In-memory request counters at GET /api/metrics "
+                "(single-instance).", True),
+        Feature("security_headers", "Security headers",
+                "X-Content-Type-Options, X-Frame-Options and "
+                "Referrer-Policy response headers.", True),
         Feature("astryx_frontend", "Astryx frontend",
                 "Serve the React + Astryx design-system frontend "
                 "(frontend/dist) instead of the vanilla frontend.", True),
@@ -89,10 +113,16 @@ def _parse_bool(value: str) -> bool | None:
     return None
 
 
+def deployed_mode() -> bool:
+    """True when QA_AGENT_ENV=production (aliases prod/deployed)."""
+    return os.getenv("QA_AGENT_ENV", "local").strip().lower() in (
+        "production", "prod", "deployed")
+
+
 def is_enabled(name: str) -> bool:
     if name not in FEATURES:
         raise ValueError(f"Unknown feature: {name}. Available: {', '.join(sorted(FEATURES))}")
-    if name in _runtime_overrides:
+    if name in _runtime_overrides and not deployed_mode():
         return _runtime_overrides[name]
     env_value = os.getenv(FEATURES[name].env_var)
     if env_value is not None:
@@ -123,6 +153,7 @@ def feature_status() -> list[dict]:
             "env_var": feature.env_var,
             "default": feature.default,
             "runtime_override": _runtime_overrides.get(feature.name),
+            "locked": deployed_mode(),
         }
         for feature in FEATURES.values()
     ]

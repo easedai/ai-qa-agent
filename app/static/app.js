@@ -17,6 +17,14 @@ const SAMPLE = {
   ].join("\n"),
 };
 
+// API key (FEATURE_AUTH): sessionStorage only, sent as X-API-Key.
+function apiFetch(url, options = {}) {
+  const apiKey = sessionStorage.getItem("qaAgentApiKey") || "";
+  const headers = {...(options.headers || {}),
+    ...(apiKey ? {"X-API-Key": apiKey} : {})};
+  return fetch(url, {...options, headers});
+}
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -33,7 +41,7 @@ function buildTypeChips() {
 
 async function checkHealth() {
   try {
-    const data = await (await fetch("/api/health")).json();
+    const data = await (await apiFetch("/api/health")).json();
     $("engineBadge").textContent = data.llm_configured
       ? `Engine: LLM (${data.llm_provider})`
       : "Engine: offline demo (configure an LLM provider)";
@@ -66,7 +74,7 @@ async function generate() {
   $("generateBtn").disabled = true;
   $("status").textContent = "Generating…";
   try {
-    const response = await fetch("/api/generate", {
+    const response = await apiFetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -164,7 +172,7 @@ async function runAgent() {
   $("agentBtn").disabled = true;
   $("status").textContent = "QA agent is planning and running its skills…";
   try {
-    const response = await fetch("/api/agent/run", {
+    const response = await apiFetch("/api/agent/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -231,7 +239,7 @@ async function generateFromOpenAPI() {
   $("openapiBtn").disabled = true;
   $("status").textContent = "Generating API tests from OpenAPI spec…";
   try {
-    const response = await fetch("/api/openapi/generate", {
+    const response = await apiFetch("/api/openapi/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ spec, max_cases: 100 }),
@@ -271,7 +279,7 @@ async function generateFromOpenAPI() {
 async function reviewCase(caseId, status) {
   const reviewer = $("reviewer").value.trim();
   try {
-    const response = await fetch(`/api/cases/${caseId}`, {
+    const response = await apiFetch(`/api/cases/${caseId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status, reviewer }),
@@ -291,7 +299,7 @@ async function reviewCase(caseId, status) {
 async function loadAnalytics() {
   try {
     const [summaryResponse, flakyResponse] = await Promise.all([
-      fetch("/api/analytics/summary"), fetch("/api/analytics/flaky?limit=10"),
+      apiFetch("/api/analytics/summary"), apiFetch("/api/analytics/flaky?limit=10"),
     ]);
     if (!summaryResponse.ok) throw new Error("analytics off");
     const summary = await summaryResponse.json();
@@ -328,7 +336,7 @@ async function ingestAnalytics() {
   }
   $("analyticsBtn").disabled = true;
   try {
-    const response = await fetch("/api/analytics/ingest", {
+    const response = await apiFetch("/api/analytics/ingest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ report, run_label: $("analyticsLabel").value.trim() }),
@@ -346,7 +354,7 @@ async function ingestAnalytics() {
 
 async function loadHistory() {
   try {
-    const response = await fetch("/api/runs?limit=10");
+    const response = await apiFetch("/api/runs?limit=10");
     if (!response.ok) throw new Error("persistence off");
     const data = await response.json();
     $("history").innerHTML = data.runs.length ? data.runs.map((run) => `
@@ -365,7 +373,7 @@ async function loadHistory() {
 
 async function loadRun(runId) {
   try {
-    const run = await (await fetch(`/api/runs/${runId}`)).json();
+    const run = await (await apiFetch(`/api/runs/${runId}`)).json();
     current = {
       feature: run.feature, engine: run.engine, test_cases: run.test_cases,
       coverage: run.coverage, risks_and_gaps: run.risks_and_gaps,
@@ -384,7 +392,7 @@ async function exportCases(format) {
     $("status").textContent = "Generate test cases before exporting.";
     return;
   }
-  const response = await fetch("/api/export", {
+  const response = await apiFetch("/api/export", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ format, feature: current.feature, test_cases: current.test_cases }),
@@ -410,7 +418,7 @@ async function pushCases(integration) {
   const body = current.run_id
     ? { run_id: current.run_id }
     : { test_cases: current.test_cases };
-  const response = await fetch(`/api/integrations/${integration}/push`, {
+  const response = await apiFetch(`/api/integrations/${integration}/push`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -426,7 +434,7 @@ async function checkDuplicates() {
     $("status").textContent = "Generate test cases before checking duplicates.";
     return;
   }
-  const response = await fetch("/api/cases/duplicates", {
+  const response = await apiFetch("/api/cases/duplicates", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -450,8 +458,8 @@ function loadSample() {
 async function loadFeatures() {
   try {
     const [featuresData, integrationsData] = await Promise.all([
-      (await fetch("/api/features")).json(),
-      (await fetch("/api/integrations")).json(),
+      (await apiFetch("/api/features")).json(),
+      (await apiFetch("/api/integrations")).json(),
     ]);
     const configured = Object.fromEntries(
       integrationsData.integrations.map((item) => [item.name, item.configured]));
@@ -467,7 +475,7 @@ async function loadFeatures() {
       </label>`).join("");
     document.querySelectorAll("[data-feature]").forEach((checkbox) => {
       checkbox.addEventListener("change", async () => {
-        await fetch(`/api/features/${checkbox.dataset.feature}`, {
+        await apiFetch(`/api/features/${checkbox.dataset.feature}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ enabled: checkbox.checked }),
@@ -481,6 +489,13 @@ async function loadFeatures() {
 }
 
 buildTypeChips();
+$("apiKey").value = sessionStorage.getItem("qaAgentApiKey") || "";
+$("apiKey").addEventListener("change", () => {
+  const value = $("apiKey").value.trim();
+  if (value) sessionStorage.setItem("qaAgentApiKey", value);
+  else sessionStorage.removeItem("qaAgentApiKey");
+  loadFeatures(); loadHistory(); loadAnalytics();
+});
 checkHealth();
 loadFeatures();
 loadHistory();

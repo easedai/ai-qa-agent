@@ -33,7 +33,7 @@ offline engine instead of erroring.
   to SQLite (`FEATURE_PERSISTENCE`, on by default); history panel in both
   UIs, edit/approve/reject cases with reviewer and version tracking
 - Last generated set is also restored from local storage
-- **QA agent with 19 skills** — requirement analysis, equivalence
+- **QA agent with 22 skills** — requirement analysis, equivalence
   partitioning, boundary value analysis, decision tables, test-data
   generation, API/security checks, coverage review, coding-standards /
   code-review / security / performance review, **failure analysis**, and
@@ -54,6 +54,13 @@ offline engine instead of erroring.
   quarantine recommendations, failure clusters by category, and
   pass-rate trends (`FEATURE_ANALYTICS`, on by default).
   Sample: `examples/sample_playwright_report.json`, ADR-0013
+- **Accessibility / visual / k6 skills** — WCAG 2.1 AA axe-core spec
+  (`@a11y`, `FEATURE_ACCESSIBILITY`), Playwright screenshot visual
+  regression with masking + thresholds (`@visual`,
+  `FEATURE_VISUAL_REGRESSION`; baselines via `--update-snapshots`), and
+  a k6 load script with stages/checks/p95 thresholds (`FEATURE_K6`).
+  Own-app specs: `e2e/accessibility.spec.ts`, `e2e/visual.spec.ts`.
+  ADR-0015
 - **Playwright e2e suite** — `playwright.config.ts` + `e2e/agent.spec.ts`,
   run locally with `npm run test:e2e`
 - **GitHub Actions CI** — Python tests on every push/PR, with toggled
@@ -70,6 +77,16 @@ offline engine instead of erroring.
   skill) before pushing
 - **Multi-provider LLM** — OpenAI, Anthropic Claude, Microsoft Foundry /
   Azure OpenAI and Amazon Bedrock, each behind its own feature toggle
+- **Production hardening** (ADR-0016) — API-key auth (`FEATURE_AUTH`,
+  off by default so the local demo stays zero-config; `X-API-Key` vs
+  `QA_AGENT_API_KEY`, health + static shell public), per-IP rate
+  limiting (`FEATURE_RATE_LIMIT`), env-only feature toggles in deployed
+  mode (`QA_AGENT_ENV=production` locks runtime overrides), SQLite
+  audit log of mutating API actions (`FEATURE_AUDIT_LOG`,
+  `GET /api/audit`, no bodies/secrets), request metrics
+  (`FEATURE_METRICS`, `GET /api/metrics`) and security headers
+  (`FEATURE_SECURITY_HEADERS`). Both UIs have an API-key field
+  (`sessionStorage` only)
 - REST API with interactive docs at `/docs`
 
 ## Tech stack
@@ -157,13 +174,19 @@ curl -X POST http://127.0.0.1:8000/api/generate \
       }'
 ```
 
-- `GET  /api/health` — status and which engine is active
+- `GET  /api/health` — status, active engine and hardening status
+  booleans (public, for probes; no secrets)
+- `GET  /api/metrics` — uptime, request counts by status/path group,
+  error rate (toggle: `FEATURE_METRICS`; in-memory, single-instance)
+- `GET  /api/audit?limit=100` — recent mutating API actions, newest
+  first (toggle: `FEATURE_AUDIT_LOG`; auth-protected when auth is on)
 - `POST /api/generate` — generate test cases (`engine`: `auto` | `demo` | `llm`)
 - `GET  /api/agent/skills` — catalogue of QA skills
 - `POST /api/agent/run` — run the QA agent (plans skills from the goal, or
   takes an explicit `skills` pipeline) and return trace + artefacts
 - `GET  /api/llm/providers` — LLM provider toggle/configured/selected status
 - `GET  /api/features` / `POST /api/features/{name}` — feature toggles
+  (runtime overrides locked with `403` when `QA_AGENT_ENV=production`)
 - `GET  /api/integrations` — integration toggle + configured status
 - `POST /api/integrations/jira/import` — import a Jira issue (toggle: `FEATURE_JIRA`)
 - `POST /api/integrations/azure-devops/import` — import a work item (`FEATURE_AZURE_DEVOPS`)
@@ -203,6 +226,30 @@ npm install && npx playwright install chromium
 npm run test:e2e
 ```
 
+## Production deployment checklist
+
+Local use needs none of this (auth defaults off). Before exposing the
+app beyond your machine (see ADR-0016):
+
+```bash
+QA_AGENT_ENV=production          # locks runtime toggle overrides (env-only)
+FEATURE_AUTH=true                # require X-API-Key on API routes
+QA_AGENT_API_KEY=<strong secret> # env/secret store only; never commit it
+FEATURE_RATE_LIMIT=true          # per-IP limit (QA_AGENT_RATE_LIMIT/_WINDOW_SECONDS)
+# FEATURE_AUDIT_LOG / FEATURE_METRICS / FEATURE_SECURITY_HEADERS default on
+```
+
+- `GET /api/health` and the static UI shell stay public; every other
+  `/api/*` route (plus `/docs`) requires the key. Both UIs accept the
+  key in their API-key field (kept in `sessionStorage` only).
+- API-key auth is one shared key, not user accounts/OAuth. Serve over
+  TLS (reverse proxy) — the key is a bearer credential.
+- Rate limiting and metrics are in-memory per process
+  (single-instance); audit log is durable SQLite with bounded
+  retention (`QA_AGENT_AUDIT_LOG_MAX_ENTRIES`, default 1000).
+- Set every other toggle/credential via environment variables; in
+  production mode the UI/API cannot change them at runtime.
+
 ## Docker
 
 ```bash
@@ -221,6 +268,7 @@ app/
   analytics.py     Playwright report ingestion, flakiness, clusters, trends
   llm.py           Multi-provider LLM layer (OpenAI/Claude/Foundry/Bedrock)
   features.py      Feature toggles for every optional capability
+  hardening.py     Auth, rate limiting, audit log, metrics, security headers
   agent/
     orchestrator.py  QA agent: plans skills, executes them, records a trace
     skills.py        Reusable QA skills (boundary, coverage, Playwright, ...)
@@ -246,7 +294,7 @@ docs/
   AGENT.md         Agent architecture and skill catalogue
   INTEGRATIONS.md  Feature toggles and integration setup
   LLM_PROVIDERS.md OpenAI, Claude, Microsoft Foundry, Bedrock
-  adr/             Architecture Decision Records (0001-0014)
+  adr/             Architecture Decision Records (0001-0016)
 examples/
   sample_requirement.md
   sample_output.json
