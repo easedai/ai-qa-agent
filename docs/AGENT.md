@@ -42,6 +42,7 @@ flowchart LR
 | `decision_table` | Turns conditional acceptance criteria into decision-table rules |
 | `test_data_generation` | Produces valid/invalid data sets (emails, passwords, test cards, quantities) |
 | `api_testing` | Plans API contract, error-body, auth and idempotency checks; extracts mentioned endpoints |
+| `openapi_testing` | Generates API contract cases (happy path, validation, auth, not-found, idempotency, pagination) + a Playwright API suite from an OpenAPI 3.x JSON spec (`openapi_spec`; toggle `FEATURE_OPENAPI`) |
 | `security_testing` | Plans feature-specific checks: lockout, OTP expiry, IDOR, XSS, upload restrictions, … |
 | `coverage_review` | Maps acceptance criteria to generated cases and reports a coverage score with gaps |
 | `coding_standards` | Publishes coding-practice standards (POM, data independence, tags, no hard-coding) |

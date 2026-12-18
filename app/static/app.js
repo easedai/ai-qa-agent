@@ -221,6 +221,53 @@ function renderAgent(agent) {
 }
 
 
+
+async function generateFromOpenAPI() {
+  const spec = $("openapiSpec").value.trim();
+  if (!spec) {
+    $("status").textContent = "Paste an OpenAPI 3.x JSON spec first.";
+    return;
+  }
+  $("openapiBtn").disabled = true;
+  $("status").textContent = "Generating API tests from OpenAPI spec…";
+  try {
+    const response = await fetch("/api/openapi/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ spec, max_cases: 100 }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
+    current = data;
+    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    loadHistory();
+    render();
+    const panel = $("agentPanel");
+    panel.innerHTML = `
+      <h3>Playwright API suite</h3>
+      <p><strong>${escapeHtml(data.operations.length)} operation(s)</strong> ·
+        ${escapeHtml(data.playwright.filename)}</p>
+      <pre>${escapeHtml(data.playwright.code)}</pre>
+      <p class="hint">${escapeHtml(data.playwright.run_instructions)}</p>
+      <button id="downloadApiSpec" type="button">Download Playwright API spec</button>`;
+    panel.hidden = false;
+    $("downloadApiSpec").addEventListener("click", () => {
+      const blob = new Blob([data.playwright.code], { type: "text/typescript" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = data.playwright.filename.split("/").pop();
+      link.click();
+      URL.revokeObjectURL(link.href);
+    });
+    $("status").textContent =
+      `Generated ${data.test_cases.length} API test cases for ${data.operations.length} operation(s).`;
+  } catch (error) {
+    $("status").textContent = `OpenAPI generation failed: ${error.message}`;
+  } finally {
+    $("openapiBtn").disabled = false;
+  }
+}
+
 async function reviewCase(caseId, status) {
   const reviewer = $("reviewer").value.trim();
   try {
@@ -346,6 +393,7 @@ loadFeatures();
 $("maxCases").addEventListener("input", () => { $("maxCasesValue").textContent = $("maxCases").value; });
 $("generateBtn").addEventListener("click", generate);
 $("agentBtn").addEventListener("click", runAgent);
+$("openapiBtn").addEventListener("click", generateFromOpenAPI);
 $("sampleBtn").addEventListener("click", loadSample);
 document.querySelectorAll("[data-export]").forEach((button) =>
   button.addEventListener("click", () => exportCases(button.dataset.export)));

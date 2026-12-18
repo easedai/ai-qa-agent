@@ -44,6 +44,8 @@ _DEFAULT_PIPELINE = [
 ]
 
 _GOAL_HINTS = {
+    "openapi": "openapi_testing",
+    "swagger": "openapi_testing",
     "api": "api_testing",
     "security": "security_testing",
     "playwright": "playwright_generation",
@@ -118,7 +120,7 @@ class QAAgent:
             goal: str = "Generate reviewed test cases with coverage analysis",
             test_types: list[str] | None = None, max_cases: int = 20,
             engine: str = "auto", code_under_review: str = "",
-            failure_log: str = "",
+            failure_log: str = "", openapi_spec: dict | str | None = None,
             requested_skills: list[str] | None = None) -> AgentResult:
         plan = self.plan(goal, requested_skills)
         ctx = AgentContext(
@@ -126,6 +128,7 @@ class QAAgent:
             acceptance_criteria=acceptance_criteria,
             test_types=test_types or [], max_cases=max_cases, engine=engine,
             code_under_review=code_under_review, failure_log=failure_log,
+            openapi_spec=openapi_spec,
         )
 
         trace: list[TraceStep] = []

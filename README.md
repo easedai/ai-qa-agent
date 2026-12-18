@@ -33,7 +33,7 @@ offline engine instead of erroring.
   to SQLite (`FEATURE_PERSISTENCE`, on by default); history panel in both
   UIs, edit/approve/reject cases with reviewer and version tracking
 - Last generated set is also restored from local storage
-- **QA agent with 16 skills** — requirement analysis, equivalence
+- **QA agent with 17 skills** — requirement analysis, equivalence
   partitioning, boundary value analysis, decision tables, test-data
   generation, API/security checks, coverage review, coding-standards /
   code-review / security / performance review, **failure analysis**, and
@@ -41,6 +41,13 @@ offline engine instead of erroring.
   with a full execution trace (see [docs/AGENT.md](docs/AGENT.md)).
   The official Playwright Test Agent definitions for VS Code/Copilot
   are in `.github/agents/` (`npx playwright init-agents --loop=vscode`)
+- **OpenAPI input** — paste an OpenAPI 3.x JSON spec (UI panel or
+  `POST /api/openapi/generate`) to generate API contract cases per
+  operation (happy path/schema, validation, 401/403, 404, error shape,
+  PUT/DELETE idempotency, pagination) plus a runnable Playwright API
+  suite (`request` fixture, `API_BASE_URL`/`API_TOKEN` from env,
+  `@api` tags). Toggle `FEATURE_OPENAPI`, on by default; JSON only
+  (convert YAML first). Sample: `examples/sample_openapi.json`, ADR-0012
 - **Playwright e2e suite** — `playwright.config.ts` + `e2e/agent.spec.ts`,
   run locally with `npm run test:e2e`
 - **GitHub Actions CI** — Python tests on every push/PR, with toggled
@@ -150,6 +157,9 @@ curl -X POST http://127.0.0.1:8000/api/generate \
 - `POST /api/integrations/azure-devops/import` — import a work item (`FEATURE_AZURE_DEVOPS`)
 - `POST /api/integrations/slack/notify` — send a Slack message (`FEATURE_SLACK`)
 - `POST /api/integrations/figma/file` — Figma file summary (`FEATURE_FIGMA`)
+- `POST /api/openapi/generate` — API contract cases + Playwright API
+  suite from an OpenAPI 3.x JSON spec (`FEATURE_OPENAPI`; persists as
+  `kind=openapi` when persistence is on)
 - `POST /api/export` — export cases as `csv`, `markdown` or `json`
 - `POST/GET /api/projects`, `GET/DELETE /api/projects/{id}` — saved projects
 - `GET  /api/runs` / `GET /api/runs/{id}` — run history with saved cases
@@ -185,6 +195,8 @@ docker compose up --build
 app/
   main.py          FastAPI app: API routes + static frontend
   generator.py     Offline rule-based engine + gap analysis
+  openapi.py       OpenAPI 3.x -> API contract cases + Playwright API suite
+  storage.py       SQLite persistence: projects, runs, review workflow
   llm.py           Multi-provider LLM layer (OpenAI/Claude/Foundry/Bedrock)
   features.py      Feature toggles for every optional capability
   agent/
@@ -212,7 +224,7 @@ docs/
   AGENT.md         Agent architecture and skill catalogue
   INTEGRATIONS.md  Feature toggles and integration setup
   LLM_PROVIDERS.md OpenAI, Claude, Microsoft Foundry, Bedrock
-  adr/             Architecture Decision Records (0001-0010)
+  adr/             Architecture Decision Records (0001-0012)
 examples/
   sample_requirement.md
   sample_output.json

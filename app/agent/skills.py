@@ -32,6 +32,8 @@ class AgentContext:
     # Optional Playwright failure output (error/log) for failure
     # analysis and healer skills.
     failure_log: str = ""
+    # Optional OpenAPI 3.x spec (dict or JSON string) for openapi_testing.
+    openapi_spec: dict | str | None = None
     # Filled in by the orchestrator once test cases exist.
     test_cases: list[dict] = field(default_factory=list)
     # Artefacts produced by earlier skills, keyed by skill name, so
@@ -778,6 +780,46 @@ def playwright_healer(ctx: AgentContext) -> SkillResult:
     )
 
 
+def openapi_testing(ctx: AgentContext) -> SkillResult:
+    """OpenAPI skill: contract cases + Playwright API suite from a spec."""
+    if not ctx.openapi_spec:
+        return SkillResult(
+            "openapi_testing",
+            "No OpenAPI spec supplied - pass openapi_spec to generate "
+            "API contract tests from a spec.",
+            findings=["Provide an OpenAPI 3.x JSON spec as openapi_spec "
+                      "(object or JSON string). YAML needs converting "
+                      "to JSON first."],
+            artefacts={"operations": [], "test_cases": []},
+        )
+    from ..openapi import OpenAPIError, generate_from_openapi
+
+    try:
+        result = generate_from_openapi(ctx.openapi_spec,
+                                       max_cases=max(ctx.max_cases, 50))
+    except OpenAPIError as exc:
+        return SkillResult(
+            "openapi_testing",
+            f"OpenAPI spec could not be used: {exc}",
+            findings=[str(exc)],
+            artefacts={"operations": [], "test_cases": []},
+        )
+    return SkillResult(
+        "openapi_testing",
+        f"Generated {len(result['test_cases'])} API test case(s) for "
+        f"{len(result['operations'])} operation(s) in "
+        f"{result['api_title']}, plus a Playwright API suite.",
+        findings=result["risks_and_gaps"] or [
+            "Spec documents security, error responses and operationIds."],
+        artefacts={
+            "operations": result["operations"],
+            "test_cases": result["test_cases"],
+            "coverage": result["coverage"],
+            "playwright": result["playwright"],
+        },
+    )
+
+
 SKILLS: dict[str, Skill] = {
     skill.name: skill
     for skill in [
@@ -796,6 +838,11 @@ SKILLS: dict[str, Skill] = {
         Skill("test_data_generation", "Test data generation",
               "Produces realistic valid/invalid test-data sets for the feature.",
               test_data_generation),
+        Skill("openapi_testing", "OpenAPI testing",
+              "Generates API contract test cases (happy path, validation, "
+              "auth, not-found, idempotency, pagination) and a Playwright "
+              "API suite from an OpenAPI 3.x JSON spec.",
+              openapi_testing),
         Skill("api_testing", "API testing",
               "Plans API contract, error-handling, auth and idempotency checks.",
               api_testing),

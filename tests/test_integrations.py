@@ -63,7 +63,7 @@ def test_features_and_integrations_endpoints():
     assert {f["name"] for f in features} == {
         "playwright", "github_actions", "jira", "azure_devops", "slack", "figma",
         "llm_openai", "llm_anthropic", "llm_azure_foundry", "llm_bedrock", "llm_github_models",
-        "persistence", "astryx_frontend"}
+        "persistence", "openapi", "astryx_frontend"}
 
     toggled = client.post("/api/features/slack", json={"enabled": True})
     assert toggled.json() == {"name": "slack", "enabled": True}

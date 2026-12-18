@@ -46,6 +46,20 @@
         boundary values, coverage review, Playwright generation and more.</p>
       <p id="status" class="status" role="status"></p>
 
+      <fieldset data-testid="openapi-panel">
+        <legend>OpenAPI input</legend>
+        <label>OpenAPI 3.x spec (JSON)
+          <textarea id="openapiSpec" data-testid="openapi-spec" rows="6"
+            placeholder='{"openapi": "3.0.3", "info": {"title": "Users API", "version": "1.0.0"}, "paths": {…}}'></textarea>
+        </label>
+        <div class="actions">
+          <button id="openapiBtn" data-testid="openapi-btn" type="button">Generate API tests from OpenAPI</button>
+        </div>
+        <p class="hint">Generates API contract cases + a Playwright API suite
+          (<code>FEATURE_OPENAPI</code>). JSON only — convert YAML first
+          (e.g. fetch <code>/openapi.json</code>).</p>
+      </fieldset>
+
       <label>Reviewer name (for approve/reject)
         <input id="reviewer" type="text" placeholder="e.g. Md" />
       </label>

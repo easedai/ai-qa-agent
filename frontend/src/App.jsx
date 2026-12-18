@@ -69,6 +69,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [reviewer, setReviewer] = useState('');
   const [history, setHistory] = useState(null);
+  const [openapiSpec, setOpenapiSpec] = useState('');
+  const [openapiResult, setOpenapiResult] = useState(null);
 
   async function loadFeatures() {
     try {
@@ -235,6 +237,34 @@ export default function App() {
     }
   }
 
+
+  async function generateFromOpenAPI() {
+    if (!openapiSpec.trim()) {
+      setStatus('Paste an OpenAPI 3.x JSON spec first.');
+      return;
+    }
+    setBusy(true);
+    setStatus('Generating API tests from OpenAPI spec…');
+    try {
+      const response = await fetch('/api/openapi/generate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({spec: openapiSpec.trim(), max_cases: 100}),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
+      setAgent(null);
+      setOpenapiResult(data);
+      remember(data);
+      loadHistory();
+      setStatus(`Generated ${data.test_cases.length} API test cases for ${data.operations.length} operation(s).`);
+    } catch (error) {
+      setStatus(`OpenAPI generation failed: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function exportCases(format) {
     if (!current.test_cases.length) {
       setStatus('Generate test cases before exporting.');
@@ -336,6 +366,27 @@ export default function App() {
               boundary values, coverage review, Playwright generation and more.
             </Text>
             {status && <Text role="status">{status}</Text>}
+
+
+            <VStack gap={3} data-testid="openapi-panel">
+              <Heading level={3}>OpenAPI input</Heading>
+              <span data-testid="openapi-spec">
+                <TextArea label="OpenAPI 3.x spec (JSON)" value={openapiSpec}
+                  onChange={setOpenapiSpec} rows={6}
+                  placeholder='{"openapi": "3.0.3", "info": {"title": "Users API", "version": "1.0.0"}, "paths": {…}}' />
+              </span>
+              <HStack>
+                <span data-testid="openapi-btn">
+                  <Button label="Generate API tests from OpenAPI" variant="secondary"
+                    isLoading={busy} onClick={generateFromOpenAPI} />
+                </span>
+              </HStack>
+              <Text color="secondary">
+                Generates API contract cases + a Playwright API suite
+                (FEATURE_OPENAPI). JSON only — convert YAML first
+                (e.g. fetch /openapi.json).
+              </Text>
+            </VStack>
 
             <TextInput label="Reviewer name (for approve/reject)" value={reviewer}
               onChange={setReviewer} placeholder="e.g. Md" />
@@ -466,6 +517,27 @@ export default function App() {
                     </HStack>
                   </VStack>
                 )}
+              </VStack>
+            </Card>
+          )}
+
+
+          {openapiResult && (
+            <Card>
+              <VStack gap={3} padding={4} data-testid="openapi-result">
+                <Heading level={3}>Playwright API suite</Heading>
+                <Text>
+                  <strong>{openapiResult.operations.length} operation(s)</strong>
+                  {' · '}{openapiResult.playwright.filename}
+                </Text>
+                <pre className="spec">{openapiResult.playwright.code}</pre>
+                <Text color="secondary">{openapiResult.playwright.run_instructions}</Text>
+                <HStack>
+                  <Button label="Download Playwright API spec" variant="secondary"
+                    onClick={() => download(
+                      openapiResult.playwright.filename.split('/').pop(),
+                      openapiResult.playwright.code, 'text/typescript')} />
+                </HStack>
               </VStack>
             </Card>
           )}

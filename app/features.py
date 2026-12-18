@@ -59,6 +59,9 @@ FEATURES: dict[str, Feature] = {
         Feature("persistence", "Persistence",
                 "Save projects, runs and test cases to SQLite with an "
                 "edit/approve review workflow.", True),
+        Feature("openapi", "OpenAPI input",
+                "Generate API test cases + Playwright API suite from an "
+                "OpenAPI 3.x JSON spec.", True),
         Feature("astryx_frontend", "Astryx frontend",
                 "Serve the React + Astryx design-system frontend "
                 "(frontend/dist) instead of the vanilla frontend.", True),

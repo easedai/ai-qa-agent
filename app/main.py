@@ -22,6 +22,7 @@ from .features import feature_status, is_enabled, set_runtime_override
 from .generator import TEST_TYPES, generate
 from .integrations import INTEGRATION_CLIENTS, IntegrationNotConfigured
 from .llm import provider_status, selected_provider_name
+from .openapi import OpenAPIError, generate_from_openapi
 
 STATIC_DIR = Path(__file__).parent / "static"
 ASTRYX_DIST_DIR = Path(__file__).parent.parent / "frontend" / "dist"
@@ -68,6 +69,11 @@ class AgentRunRequest(GenerateRequest):
         max_length=100_000,
         description="Optional Playwright failure output for the "
                     "failure_analysis and playwright_healer skills.",
+    )
+    openapi_spec: dict | str | None = Field(
+        default=None,
+        description="Optional OpenAPI 3.x spec (object or JSON string) "
+                    "for the openapi_testing skill.",
     )
     code_under_review: str = Field(
         default="",
@@ -160,6 +166,9 @@ def agent_skills() -> dict:
 def run_agent(payload: AgentRunRequest) -> dict:
     """Run the QA agent: plan skills, execute them, return trace + artefacts."""
     skills = payload.skills
+    if not is_enabled("openapi"):
+        skills = [s for s in (skills or QAAgent().plan(payload.goal))
+                  if s != "openapi_testing"]
     if not is_enabled("playwright"):
         # Feature toggle: the Playwright skill is removed from the pipeline.
         skills = [s for s in (skills or QAAgent().plan(payload.goal))
@@ -175,11 +184,60 @@ def run_agent(payload: AgentRunRequest) -> dict:
             engine=payload.engine,
             code_under_review=payload.code_under_review,
             failure_log=payload.failure_log,
+            openapi_spec=payload.openapi_spec,
             requested_skills=skills,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _save_run("agent", payload, result.to_dict(), goal=payload.goal.strip())
+
+
+class OpenAPIGenerateRequest(BaseModel):
+    spec: dict | str = Field(
+        ...,
+        description="OpenAPI 3.x spec as a JSON object or JSON string. "
+                    "YAML is not supported (convert to JSON first).",
+    )
+    max_cases: int = Field(default=100, ge=1, le=500)
+    project_id: int | None = Field(
+        default=None,
+        description="Saved project to attach this run to (persistence).",
+    )
+
+
+@app.post("/api/openapi/generate")
+def generate_from_openapi_spec(payload: OpenAPIGenerateRequest) -> dict:
+    """Generate API contract test cases + Playwright API suite from a spec."""
+    if not is_enabled("openapi"):
+        raise HTTPException(
+            status_code=403,
+            detail="OpenAPI input is disabled. Enable it with "
+                   "FEATURE_OPENAPI=true or POST /api/features/openapi.",
+        )
+    try:
+        result = generate_from_openapi(payload.spec, max_cases=payload.max_cases)
+    except OpenAPIError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not _persistence_enabled():
+        return {**result, "run_id": None, "project_id": None}
+    try:
+        saved = storage.save_run(
+            kind="openapi",
+            feature=result["feature"],
+            requirement=f"OpenAPI {result['openapi_version']} spec: "
+                        f"{result['api_title']} {result['api_version']} "
+                        f"({len(result['operations'])} operations)",
+            engine=result["engine"],
+            coverage=result["coverage"],
+            risks_and_gaps=result["risks_and_gaps"],
+            test_cases=result["test_cases"],
+            project_id=payload.project_id,
+        )
+    except Exception:  # persistence must never break generation
+        return {**result, "run_id": None, "project_id": None}
+    return {**result, "run_id": saved["run_id"],
+            "project_id": saved["project_id"],
+            "test_cases": saved["test_cases"]}
 
 
 # ---------------------------------------------------------------------------
