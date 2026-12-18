@@ -780,6 +780,51 @@ def playwright_healer(ctx: AgentContext) -> SkillResult:
     )
 
 
+def flaky_analysis(ctx: AgentContext) -> SkillResult:
+    """Summarise stored Playwright analytics: flaky tests + clusters."""
+    from .. import analytics
+
+    summary = analytics.summary()
+    if not summary["total_results"]:
+        return SkillResult(
+            "flaky_analysis",
+            "No Playwright results ingested yet - POST a JSON report to "
+            "/api/analytics/ingest first.",
+            findings=["Generate one with: npx playwright test "
+                      "--reporter=json > report.json"],
+            artefacts={"summary": summary, "flaky_tests": [],
+                       "failure_clusters": []},
+        )
+    flaky_tests = analytics.flaky(limit=10)["tests"]
+    clusters = analytics.failures()["clusters"]
+    findings = [
+        f"Pass rate {summary['pass_rate']}% over "
+        f"{summary['total_results']} result(s), "
+        f"{summary['flaky']} flaky, {summary['failed']} failed.",
+    ]
+    findings += [
+        f"[{item['flakiness_score']}/100] {item['title']} "
+        f"({item['file']}) - {item['flaky']} flaky / {item['runs']} run(s)"
+        + (" - QUARANTINE recommended" if item["quarantine_recommended"] else "")
+        for item in flaky_tests[:5]
+    ]
+    findings += [
+        f"Failure cluster '{cluster['category']}': {cluster['count']} "
+        f"result(s) across {cluster['distinct_tests']} test(s)."
+        for cluster in clusters[:3]
+    ]
+    return SkillResult(
+        "flaky_analysis",
+        f"{len(flaky_tests)} flaky test(s); "
+        f"{summary['quarantine_candidates']} quarantine candidate(s); "
+        f"pass rate {summary['pass_rate']}%.",
+        findings=findings,
+        artefacts={"summary": summary, "flaky_tests": flaky_tests,
+                   "failure_clusters": clusters,
+                   "trends": analytics.trends()},
+    )
+
+
 def openapi_testing(ctx: AgentContext) -> SkillResult:
     """OpenAPI skill: contract cases + Playwright API suite from a spec."""
     if not ctx.openapi_spec:
@@ -885,5 +930,9 @@ SKILLS: dict[str, Skill] = {
               "Healer agent: proposes bounded, human-approved repairs "
               "from a failure log; never skips or weakens assertions.",
               playwright_healer),
+        Skill("flaky_analysis", "Flaky-test analysis",
+              "Summarises ingested Playwright results: flakiness scores, "
+              "quarantine candidates, failure clusters and trends.",
+              flaky_analysis),
     ]
 }

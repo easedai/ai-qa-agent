@@ -64,6 +64,24 @@
         <input id="reviewer" type="text" placeholder="e.g. Md" />
       </label>
 
+      <fieldset data-testid="analytics-panel">
+        <legend>Flaky-test analytics</legend>
+        <label>Playwright JSON report
+          <textarea id="analyticsReport" data-testid="analytics-report" rows="5"
+            placeholder='{"suites": […]}  (npx playwright test --reporter=json)'></textarea>
+        </label>
+        <label>Run label
+          <input id="analyticsLabel" type="text" placeholder="e.g. ci-123" />
+        </label>
+        <div class="actions">
+          <button id="analyticsBtn" data-testid="analytics-btn" type="button">Ingest report</button>
+          <button id="analyticsRefreshBtn" type="button">Refresh analytics</button>
+        </div>
+        <div id="analytics" class="features">No analytics loaded yet.</div>
+        <p class="hint">Flakiness scores, quarantine candidates and failure
+          clusters (<code>FEATURE_ANALYTICS</code>).</p>
+      </fieldset>
+
       <fieldset data-testid="history-panel">
         <legend>Saved run history</legend>
         <div id="history" class="features">Loading…</div>

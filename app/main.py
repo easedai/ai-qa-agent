@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import storage
+from . import analytics, storage
 from .agent import QAAgent, list_skills
 from .features import feature_status, is_enabled, set_runtime_override
 from .generator import TEST_TYPES, generate
@@ -413,6 +413,57 @@ def patch_case(case_id: int, payload: CasePatchRequest) -> dict:
     if case is None:
         raise HTTPException(status_code=404, detail="Test case not found.")
     return case
+
+
+# ---------------------------------------------------------------------------
+# Flaky-test analytics: Playwright JSON report ingestion + trends
+# ---------------------------------------------------------------------------
+
+class AnalyticsIngestRequest(BaseModel):
+    report: dict
+    run_label: str = Field(default="", max_length=120)
+
+
+def _require_analytics() -> None:
+    if not is_enabled("analytics"):
+        raise HTTPException(
+            status_code=403,
+            detail="Analytics is disabled. Enable it with "
+                   "FEATURE_ANALYTICS=true or POST /api/features/analytics.")
+
+
+@app.post("/api/analytics/ingest", status_code=201)
+def analytics_ingest(payload: AnalyticsIngestRequest) -> dict:
+    """Ingest Playwright JSON reporter output (``--reporter=json``)."""
+    _require_analytics()
+    try:
+        return analytics.ingest(payload.report, payload.run_label)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/analytics/summary")
+def analytics_summary() -> dict:
+    _require_analytics()
+    return analytics.summary()
+
+
+@app.get("/api/analytics/flaky")
+def analytics_flaky(limit: int = 50) -> dict:
+    _require_analytics()
+    return analytics.flaky(limit=max(1, min(limit, 500)))
+
+
+@app.get("/api/analytics/failures")
+def analytics_failures() -> dict:
+    _require_analytics()
+    return analytics.failures()
+
+
+@app.get("/api/analytics/trends")
+def analytics_trends() -> dict:
+    _require_analytics()
+    return analytics.trends()
 
 
 @app.post("/api/export")

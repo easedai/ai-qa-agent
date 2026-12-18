@@ -50,6 +50,7 @@ flowchart LR
 | `playwright_generation` | **Generator agent** — Page-Object-Model Playwright suite: tagged spec, page object, externalised data, fixtures, env config |
 | `failure_analysis` | Classifies a Playwright failure log (locator / timing / assertion-product / environment / auth-data / infrastructure) with root cause + next action |
 | `playwright_healer` | **Healer agent** — bounded, human-approved repair proposals from a failure log; never skips or weakens assertions |
+| `flaky_analysis` | Summarises ingested Playwright results (`FEATURE_ANALYTICS`): flakiness scores, quarantine candidates, failure clusters, trends |
 | `test_code_review` | Reviews generated/supplied test code against practices, scored /100 |
 | `security_review` | Reviews code for secrets and unsafe patterns, scored /100 |
 | `performance_review` | Reviews test code for performance/flakiness anti-patterns, scored /100 |

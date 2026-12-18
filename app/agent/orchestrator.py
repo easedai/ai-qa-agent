@@ -63,7 +63,9 @@ _GOAL_HINTS = {
     "healer": "playwright_healer",
     "heal": "playwright_healer",
     "failure": "failure_analysis",
-    "flaky": "failure_analysis",
+    "flaky": "flaky_analysis",
+    "analytics": "flaky_analysis",
+    "quarantine": "flaky_analysis",
     "triage": "failure_analysis",
 }
 

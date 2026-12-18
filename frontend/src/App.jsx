@@ -71,6 +71,9 @@ export default function App() {
   const [history, setHistory] = useState(null);
   const [openapiSpec, setOpenapiSpec] = useState('');
   const [openapiResult, setOpenapiResult] = useState(null);
+  const [analyticsReport, setAnalyticsReport] = useState('');
+  const [analyticsLabel, setAnalyticsLabel] = useState('');
+  const [analytics, setAnalytics] = useState(null);
 
   async function loadFeatures() {
     try {
@@ -102,6 +105,11 @@ export default function App() {
       setConfigured(Object.fromEntries(
         integrationsData.integrations.map((item) => [item.name, item.configured])));
     }).catch(() => setFeatures([]));
+    Promise.all([
+      fetch('/api/analytics/summary').then((r) => (r.ok ? r.json() : Promise.reject(new Error('off')))),
+      fetch('/api/analytics/flaky?limit=10').then((r) => r.json()),
+    ]).then(([summary, flaky]) => setAnalytics({summary, flaky: flaky.tests}))
+      .catch(() => setAnalytics(false));
     fetch('/api/runs?limit=10')
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('off'))))
       .then((data) => setHistory(data.runs))
@@ -265,6 +273,51 @@ export default function App() {
     }
   }
 
+  async function loadAnalytics() {
+    try {
+      const [summaryResponse, flakyResponse] = await Promise.all([
+        fetch('/api/analytics/summary'), fetch('/api/analytics/flaky?limit=10'),
+      ]);
+      if (!summaryResponse.ok) throw new Error('off');
+      setAnalytics({
+        summary: await summaryResponse.json(),
+        flaky: (await flakyResponse.json()).tests,
+      });
+    } catch {
+      setAnalytics(false);
+    }
+  }
+
+  async function ingestAnalytics() {
+    if (!analyticsReport.trim()) {
+      setStatus('Paste a Playwright JSON report first.');
+      return;
+    }
+    let report;
+    try {
+      report = JSON.parse(analyticsReport);
+    } catch {
+      setStatus('Analytics report is not valid JSON.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await fetch('/api/analytics/ingest', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({report, run_label: analyticsLabel.trim()}),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
+      setStatus(`Ingested ${data.ingested} test result(s).`);
+      await loadAnalytics();
+    } catch (error) {
+      setStatus(`Analytics ingest failed: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function exportCases(format) {
     if (!current.test_cases.length) {
       setStatus('Generate test cases before exporting.');
@@ -390,6 +443,60 @@ export default function App() {
 
             <TextInput label="Reviewer name (for approve/reject)" value={reviewer}
               onChange={setReviewer} placeholder="e.g. Md" />
+
+            <VStack gap={3} data-testid="analytics-panel">
+              <Heading level={3}>Flaky-test analytics</Heading>
+              <span data-testid="analytics-report">
+                <TextArea label="Playwright JSON report" value={analyticsReport}
+                  onChange={setAnalyticsReport} rows={5}
+                  placeholder='{"suites": […]}  (npx playwright test --reporter=json)' />
+              </span>
+              <TextInput label="Run label" value={analyticsLabel}
+                onChange={setAnalyticsLabel} placeholder="e.g. ci-123" />
+              <HStack gap={2} wrap="wrap">
+                <span data-testid="analytics-btn">
+                  <Button label="Ingest report" variant="secondary"
+                    isLoading={busy} onClick={ingestAnalytics} />
+                </span>
+                <Button label="Refresh analytics" variant="ghost"
+                  onClick={loadAnalytics} />
+              </HStack>
+              {analytics === null && <Text color="secondary">Loading…</Text>}
+              {analytics === false && (
+                <Text color="secondary">Analytics is off (FEATURE_ANALYTICS).</Text>
+              )}
+              {analytics && analytics.summary.total_results === 0 && (
+                <Text color="secondary">
+                  No Playwright results ingested yet — paste a JSON report above.
+                </Text>
+              )}
+              {analytics && analytics.summary.total_results > 0 && (
+                <VStack gap={2}>
+                  <Text>
+                    {analytics.summary.total_results} result(s) · pass rate{' '}
+                    {analytics.summary.pass_rate ?? 'n/a'}% ·{' '}
+                    {analytics.summary.flaky} flaky · {analytics.summary.failed}{' '}
+                    failed · {analytics.summary.quarantine_candidates}{' '}
+                    quarantine candidate(s)
+                  </Text>
+                  {analytics.flaky.length === 0 && (
+                    <Text color="secondary">No flaky tests detected.</Text>
+                  )}
+                  {analytics.flaky.map((item) => (
+                    <HStack key={item.test_id} gap={2} wrap="wrap">
+                      <Badge label={`${item.flakiness_score}/100`} />
+                      <Text>{item.title} ({item.flaky}/{item.runs} flaky)</Text>
+                      <Badge label={item.quarantine_recommended
+                        ? 'Quarantine' : 'Monitor'} />
+                    </HStack>
+                  ))}
+                </VStack>
+              )}
+              <Text color="secondary">
+                Flakiness scores, quarantine candidates and failure clusters
+                (FEATURE_ANALYTICS).
+              </Text>
+            </VStack>
 
             <VStack gap={3} data-testid="history-panel">
               <Heading level={3}>Saved run history</Heading>

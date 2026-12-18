@@ -1,0 +1,103 @@
+{
+  "config": {
+    "version": "1.66.0"
+  },
+  "stats": {
+    "expected": 1,
+    "flaky": 1,
+    "skipped": 1,
+    "unexpected": 1
+  },
+  "suites": [
+    {
+      "file": "e2e/agent.spec.ts",
+      "specs": [
+        {
+          "file": "e2e/agent.spec.ts",
+          "id": "login-valid",
+          "tests": [
+            {
+              "projectName": "chromium",
+              "results": [
+                {
+                  "duration": 5120,
+                  "error": {
+                    "message": "Timeout 5000ms exceeded. waiting for getByTestId('dashboard')"
+                  },
+                  "retry": 0,
+                  "status": "failed"
+                },
+                {
+                  "duration": 1830,
+                  "retry": 1,
+                  "status": "passed"
+                }
+              ],
+              "status": "flaky"
+            }
+          ],
+          "title": "valid login reaches dashboard @smoke"
+        },
+        {
+          "file": "e2e/agent.spec.ts",
+          "id": "generate-cases",
+          "tests": [
+            {
+              "projectName": "chromium",
+              "results": [
+                {
+                  "duration": 2210,
+                  "retry": 0,
+                  "status": "passed"
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "title": "generates test cases from sample @smoke"
+        },
+        {
+          "file": "e2e/checkout.spec.ts",
+          "id": "checkout-total",
+          "tests": [
+            {
+              "projectName": "chromium",
+              "results": [
+                {
+                  "duration": 940,
+                  "error": {
+                    "message": "Error: expect(received).toHaveText(expected) failed"
+                  },
+                  "retry": 0,
+                  "status": "failed"
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "title": "checkout total includes tax"
+        },
+        {
+          "file": "e2e/reports.spec.ts",
+          "id": "legacy-report",
+          "tests": [
+            {
+              "projectName": "chromium",
+              "results": [
+                {
+                  "duration": 0,
+                  "retry": 0,
+                  "status": "skipped"
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "title": "legacy report export"
+        }
+      ],
+      "suites": [],
+      "title": "agent.spec.ts"
+    }
+  ]
+}

@@ -17,6 +17,7 @@ New decisions get the next number; superseded ADRs are marked, not deleted.
 | [0010](0010-linting-and-sast.md) | Linting and SAST (ESLint, Ruff, Bandit, CodeQL) | Accepted |
 | [0011](0011-sqlite-persistence.md) | SQLite persistence with edit/approve workflow | Accepted |
 | [0012](0012-openapi-input.md) | OpenAPI 3.x input for API contract test generation (JSON only) | Accepted |
+| [0013](0013-flaky-test-analytics.md) | Flaky-test analytics from Playwright JSON reports | Accepted |
 
 ## Template
 

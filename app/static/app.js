@@ -288,6 +288,62 @@ async function reviewCase(caseId, status) {
   }
 }
 
+async function loadAnalytics() {
+  try {
+    const [summaryResponse, flakyResponse] = await Promise.all([
+      fetch("/api/analytics/summary"), fetch("/api/analytics/flaky?limit=10"),
+    ]);
+    if (!summaryResponse.ok) throw new Error("analytics off");
+    const summary = await summaryResponse.json();
+    const flaky = await flakyResponse.json();
+    const rows = flaky.tests.map((item) => `
+      <tr><td>${escapeHtml(item.title)}</td><td>${item.flakiness_score}/100</td>
+      <td>${item.flaky}/${item.runs}</td>
+      <td>${item.quarantine_recommended ? "Quarantine" : "Monitor"}</td></tr>`).join("");
+    $("analytics").innerHTML = summary.total_results ? `
+      <p><strong>${summary.total_results} result(s)</strong> ·
+        pass rate ${summary.pass_rate ?? "n/a"}% · ${summary.flaky} flaky ·
+        ${summary.failed} failed · ${summary.quarantine_candidates} quarantine candidate(s)</p>
+      ${rows ? `<table><thead><tr><th>Test</th><th>Score</th><th>Flaky/runs</th>
+        <th>Action</th></tr></thead><tbody>${rows}</tbody></table>`
+        : "<p>No flaky tests detected.</p>"}`
+      : "No Playwright results ingested yet — paste a JSON report above.";
+  } catch {
+    $("analytics").textContent = "Analytics is off (FEATURE_ANALYTICS).";
+  }
+}
+
+async function ingestAnalytics() {
+  const raw = $("analyticsReport").value.trim();
+  if (!raw) {
+    $("status").textContent = "Paste a Playwright JSON report first.";
+    return;
+  }
+  let report;
+  try {
+    report = JSON.parse(raw);
+  } catch {
+    $("status").textContent = "Analytics report is not valid JSON.";
+    return;
+  }
+  $("analyticsBtn").disabled = true;
+  try {
+    const response = await fetch("/api/analytics/ingest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ report, run_label: $("analyticsLabel").value.trim() }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
+    $("status").textContent = `Ingested ${data.ingested} test result(s).`;
+    await loadAnalytics();
+  } catch (error) {
+    $("status").textContent = `Analytics ingest failed: ${error.message}`;
+  } finally {
+    $("analyticsBtn").disabled = false;
+  }
+}
+
 async function loadHistory() {
   try {
     const response = await fetch("/api/runs?limit=10");
@@ -379,7 +435,6 @@ async function loadFeatures() {
           body: JSON.stringify({ enabled: checkbox.checked }),
         });
         loadFeatures();
-loadHistory();
       });
     });
   } catch {
@@ -390,10 +445,14 @@ loadHistory();
 buildTypeChips();
 checkHealth();
 loadFeatures();
+loadHistory();
+loadAnalytics();
 $("maxCases").addEventListener("input", () => { $("maxCasesValue").textContent = $("maxCases").value; });
 $("generateBtn").addEventListener("click", generate);
 $("agentBtn").addEventListener("click", runAgent);
 $("openapiBtn").addEventListener("click", generateFromOpenAPI);
+$("analyticsBtn").addEventListener("click", ingestAnalytics);
+$("analyticsRefreshBtn").addEventListener("click", loadAnalytics);
 $("sampleBtn").addEventListener("click", loadSample);
 document.querySelectorAll("[data-export]").forEach((button) =>
   button.addEventListener("click", () => exportCases(button.dataset.export)));
