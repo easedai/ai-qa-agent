@@ -45,10 +45,31 @@ flowchart LR
 | `security_testing` | Plans feature-specific checks: lockout, OTP expiry, IDOR, XSS, upload restrictions, … |
 | `coverage_review` | Maps acceptance criteria to generated cases and reports a coverage score with gaps |
 | `coding_standards` | Publishes coding-practice standards (POM, data independence, tags, no hard-coding) |
-| `playwright_generation` | Generates a Page-Object-Model Playwright suite: tagged spec, page object, externalised data, fixtures, env config |
+| `playwright_planner` | **Planner agent** — Markdown test plan (`specs/<feature>.md`) for human approval |
+| `playwright_generation` | **Generator agent** — Page-Object-Model Playwright suite: tagged spec, page object, externalised data, fixtures, env config |
+| `failure_analysis` | Classifies a Playwright failure log (locator / timing / assertion-product / environment / auth-data / infrastructure) with root cause + next action |
+| `playwright_healer` | **Healer agent** — bounded, human-approved repair proposals from a failure log; never skips or weakens assertions |
 | `test_code_review` | Reviews generated/supplied test code against practices, scored /100 |
 | `security_review` | Reviews code for secrets and unsafe patterns, scored /100 |
 | `performance_review` | Reviews test code for performance/flakiness anti-patterns, scored /100 |
+
+## Playwright standard agents (planner / generator / healer)
+
+Playwright ships three Test Agents for AI coding tools. This repo has
+them in **both** places:
+
+- **VS Code + Copilot:** definitions in `.github/agents/`
+  (`playwright-test-planner`, `-generator`, `-healer`), MCP server in
+  `.vscode/mcp.json`, seed test in `e2e/seed.spec.ts`, plans in
+  `specs/`. Regenerate after Playwright upgrades:
+  `npx playwright init-agents --loop=vscode`.
+- **In-app skills:** `playwright_planner` → `playwright_generation`
+  (generator) → `failure_analysis` → `playwright_healer`, callable via
+  `POST /api/agent/run` (pass `failure_log` for analysis/healing).
+
+Human gates: approve the plan before generation; approve healer
+patches before applying — a healer must never mask a product bug by
+skipping a test or weakening an assertion.
 
 ## API
 

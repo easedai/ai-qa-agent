@@ -30,10 +30,14 @@ offline engine instead of erroring.
 - Search, filter by type/priority, remove cases
 - Export to CSV (for TestRail/Zephyr/Excel import), Markdown or JSON
 - Last generated set is restored from local storage
-- **QA agent with skills** — plans and runs requirement analysis, equivalence
+- **QA agent with 16 skills** — requirement analysis, equivalence
   partitioning, boundary value analysis, decision tables, test-data
-  generation, API/security checks, coverage review and Playwright spec
-  generation, with a full execution trace (see [docs/AGENT.md](docs/AGENT.md))
+  generation, API/security checks, coverage review, coding-standards /
+  code-review / security / performance review, **failure analysis**, and
+  the standard Playwright **planner → generator → healer** workflow,
+  with a full execution trace (see [docs/AGENT.md](docs/AGENT.md)).
+  The official Playwright Test Agent definitions for VS Code/Copilot
+  are in `.github/agents/` (`npx playwright init-agents --loop=vscode`)
 - **Playwright e2e suite** — `playwright.config.ts` + `e2e/agent.spec.ts`,
   run locally with `npm run test:e2e`
 - **GitHub Actions CI** — Python tests on every push/PR, with toggled

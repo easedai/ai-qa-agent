@@ -17,7 +17,7 @@ def test_skill_catalogue_includes_review_skills():
     names = {skill["name"] for skill in list_skills()}
     assert {"coding_standards", "test_code_review", "security_review",
             "performance_review"} <= names
-    assert len(names) == 13
+    assert len(names) == 16
 
 
 def test_generated_playwright_follows_standards():

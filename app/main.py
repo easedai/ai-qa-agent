@@ -57,6 +57,12 @@ class AgentRunRequest(GenerateRequest):
         default=None,
         description="Explicit skill pipeline; omit to let the agent plan from the goal.",
     )
+    failure_log: str = Field(
+        default="",
+        max_length=100_000,
+        description="Optional Playwright failure output for the "
+                    "failure_analysis and playwright_healer skills.",
+    )
     code_under_review: str = Field(
         default="",
         max_length=100_000,
@@ -120,6 +126,7 @@ def run_agent(payload: AgentRunRequest) -> dict:
             max_cases=payload.max_cases,
             engine=payload.engine,
             code_under_review=payload.code_under_review,
+            failure_log=payload.failure_log,
             requested_skills=skills,
         )
     except ValueError as exc:

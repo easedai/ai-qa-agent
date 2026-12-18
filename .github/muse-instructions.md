@@ -8,7 +8,9 @@ contradict an accepted ADR without adding a superseding one.
 
 - `app/` — FastAPI backend: `main.py` (API), `generator.py` (offline
   engine), `llm.py` (OpenAI / Claude / Microsoft Foundry / Bedrock),
-  `agent/` (orchestrator + 13 QA skills), `features.py` (toggles),
+  `agent/` (orchestrator + 16 QA skills incl. planner/generator/healer
+  and failure analysis; official Playwright agent definitions in
+  `.github/agents/`, seed test `e2e/seed.spec.ts`, plans in `specs/`), `features.py` (toggles),
   `integrations/` (Jira, Azure DevOps, Slack, Figma), `static/` (vanilla UI).
 - `frontend/` — React 19 + Vite + Astryx design system. Read
   `frontend/AGENTS.md` and use `npx astryx component <Name>` for props.

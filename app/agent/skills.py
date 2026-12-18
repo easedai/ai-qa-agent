@@ -29,6 +29,9 @@ class AgentContext:
     engine: str = "auto"
     # Optional source/test code supplied for review skills.
     code_under_review: str = ""
+    # Optional Playwright failure output (error/log) for failure
+    # analysis and healer skills.
+    failure_log: str = ""
     # Filled in by the orchestrator once test cases exist.
     test_cases: list[dict] = field(default_factory=list)
     # Artefacts produced by earlier skills, keyed by skill name, so
@@ -602,6 +605,179 @@ def performance_review(ctx: AgentContext) -> SkillResult:
     ])
 
 
+# ---------------------------------------------------------------------------
+# Playwright standard agents (planner / generator / healer) + failure analysis
+#
+# Playwright ships three Test Agents for AI coding tools (VS Code/Copilot,
+# Claude Code, Codex): planner explores the app and writes a Markdown test
+# plan, generator turns the plan into Playwright tests, healer replays and
+# repairs failing tests. Their definitions live in .github/agents/ (created
+# by `npx playwright init-agents --loop=vscode`). The skills below are the
+# in-app equivalents so the same workflow runs through this agent's API:
+# planner -> markdown plan, generator -> playwright_generation suite,
+# healer -> repair proposals from a failure log, plus failure analysis.
+# ---------------------------------------------------------------------------
+
+def playwright_planner(ctx: AgentContext) -> SkillResult:
+    """Planner: produce a Markdown test plan (specs/<feature>.md shape)."""
+    cases = ctx.test_cases
+    lines = [
+        f"# Test plan: {ctx.feature}",
+        "",
+        "## Overview",
+        ctx.requirement.strip() or "(no requirement supplied)",
+        "",
+        "## Acceptance criteria",
+    ]
+    lines += [f"- {criterion}" for criterion in ctx.criteria] or ["- (none supplied)"]
+    lines += ["", "## Scenarios", ""]
+    for index, case in enumerate(cases, start=1):
+        lines += [
+            f"### {index}. {case['title']}",
+            f"- Type: {case['type']} | Priority: {case['priority']} | "
+            f"Tags: {' '.join('@' + tag for tag in case.get('tags', []))}",
+            f"- Preconditions: {'; '.join(case.get('preconditions', [])) or 'none'}",
+            "- Steps:",
+        ]
+        lines += [f"  {step_no}. {step}"
+                  for step_no, step in enumerate(case.get("steps", []), start=1)]
+        lines += [f"- Expected: {case['expected_result']}", ""]
+    lines += [
+        "## Automation notes",
+        "- Page Object Model, data independence, env-driven config, tags",
+        "  (docs/TESTING_STANDARDS.md).",
+        "- Seed test: e2e/seed.spec.ts gets the app into a ready state.",
+        "- Human gate: approve this plan before generation.",
+    ]
+    plan = "\n".join(lines)
+    return SkillResult(
+        "playwright_planner",
+        f"Markdown test plan with {len(cases)} scenario(s) for the generator.",
+        findings=["Approve the plan before generating tests (planner gate)."],
+        artefacts={"test_plan_markdown": plan,
+                   "suggested_path": f"specs/{_slug(ctx.feature)}.md"},
+    )
+
+
+_FAILURE_PATTERNS: list[tuple[str, str, str, str]] = [
+    # (regex, category, likely cause, recommended action)
+    (r"strict mode violation|resolved to \d+ elements", "locator",
+     "Locator matches multiple elements (ambiguous selector).",
+     "Scope the locator (filter/hasText) or add a data-testid in the page object."),
+    (r"waiting for (locator|getBy)|element.*not found|no element matching",
+     "locator",
+     "Element not found - locator drift, wrong page state, or feature removed.",
+     "Compare with a fresh snapshot; update the page-object locator, do not add waits."),
+    (r"Timeout \d+ms exceeded|Test timeout|waiting for expect",
+     "timing/flakiness",
+     "Assertion or action timed out - slow backend, race, or missing element.",
+     "Check trace/network; assert on the real readiness signal, never waitForTimeout."),
+    (r"expect\(received\)|toHaveText|toContainText|Expected:.*Received:",
+     "assertion/product",
+     "Content assertion failed - product behaviour or copy changed, or a real bug.",
+     "Verify expected behaviour with the requirement before touching the test; "
+     "file a defect if the product is wrong."),
+    (r"net::ERR_|ECONNREFUSED|ERR_CONNECTION|502|503|504",
+     "environment",
+     "Environment/network failure - app or dependency unavailable.",
+     "Check TEST_ENV/BASE_URL and service health; re-run before changing tests."),
+    (r"401|403|unauthori[sz]ed|forbidden|login.*failed",
+     "auth/data",
+     "Authentication or test-data problem - expired credentials or seeded data.",
+     "Refresh TEST_USER_* credentials / seed data; keep secrets in env vars."),
+    (r"already exists|duplicate|unique constraint|409",
+     "test data",
+     "Data collision - tests are not data-independent.",
+     "Generate unique data per run (worker index + timestamp) and clean up."),
+    (r"page\.goto.*timeout|navigation.*timeout|net::ERR_ABORTED",
+     "navigation/environment",
+     "Navigation did not complete - slow page, redirect loop, or wrong base URL.",
+     "Verify BASE_URL for the environment; use domcontentloaded + element assertion."),
+    (r"browser.*closed|Target closed|crash",
+     "infrastructure",
+     "Browser/runner crash, not a test-logic failure.",
+     "Re-run; check runner memory and Playwright/browser version match."),
+]
+
+
+def _classify_failure(log: str) -> list[dict]:
+    findings = []
+    for pattern, category, cause, action in _FAILURE_PATTERNS:
+        match = re.search(pattern, log, flags=re.IGNORECASE)
+        if match:
+            findings.append({
+                "category": category,
+                "evidence": match.group(0)[:160],
+                "likely_cause": cause,
+                "recommended_action": action,
+            })
+    return findings
+
+
+def failure_analysis(ctx: AgentContext) -> SkillResult:
+    """Classify a Playwright failure log: root cause + next action."""
+    log = ctx.failure_log.strip()
+    if not log:
+        return SkillResult(
+            "failure_analysis",
+            "No failure log supplied - pass failure_log to analyse a failure.",
+            findings=["Provide the Playwright error output (and ideally the "
+                      "trace summary) as failure_log."],
+            artefacts={"classifications": []},
+        )
+    classifications = _classify_failure(log)
+    if not classifications:
+        classifications = [{
+            "category": "unknown",
+            "evidence": log.splitlines()[0][:160],
+            "likely_cause": "No known failure signature matched.",
+            "recommended_action": "Open the trace (npx playwright show-trace), "
+                                  "check screenshot/video, then classify manually.",
+        }]
+    primary = classifications[0]
+    flaky_hint = bool(re.search(r"flaky|retry|passed on retry", log, re.IGNORECASE))
+    return SkillResult(
+        "failure_analysis",
+        f"Primary category: {primary['category']} - {primary['likely_cause']}",
+        findings=[f"[{c['category']}] {c['likely_cause']} Action: "
+                  f"{c['recommended_action']}" for c in classifications]
+        + (["Log mentions retries/flakiness - quarantine and fix the race; "
+            "do not just raise retries."] if flaky_hint else []),
+        artefacts={"classifications": classifications,
+                   "flaky_signal": flaky_hint,
+                   "triage_checklist": [
+                       "Reproduce locally with --repeat-each=5",
+                       "Inspect trace, screenshot and video artefacts",
+                       "Decide: product bug vs test bug vs environment vs data",
+                       "Fix at the right layer; never weaken assertions to pass",
+                   ]},
+    )
+
+
+def playwright_healer(ctx: AgentContext) -> SkillResult:
+    """Healer: propose bounded repairs from a failure log (human-approved)."""
+    analysis = failure_analysis(ctx)
+    classifications = analysis.artefacts["classifications"]
+    proposals = []
+    for item in classifications:
+        proposals.append({
+            "category": item["category"],
+            "patch_proposal": item["recommended_action"],
+            "guardrail": "Apply in the page object/fixtures, re-run the single "
+                         "test, then the @smoke slice. Never skip the test or "
+                         "weaken the assertion to make it pass; if the product "
+                         "is broken, file a defect instead.",
+        })
+    return SkillResult(
+        "playwright_healer",
+        f"{len(proposals)} repair proposal(s); human approval required "
+        "before applying (healer gate).",
+        findings=analysis.findings,
+        artefacts={"repair_proposals": proposals,
+                   "classifications": classifications},
+    )
+
+
 SKILLS: dict[str, Skill] = {
     skill.name: skill
     for skill in [
@@ -633,7 +809,11 @@ SKILLS: dict[str, Skill] = {
               "Publishes the coding-practice standards generated test code "
               "must follow (POM, data independence, tags, no hard-coding).",
               coding_standards),
-        Skill("playwright_generation", "Playwright generation",
+        Skill("playwright_planner", "Playwright planner",
+              "Planner agent: turns requirement + cases into a Markdown "
+              "test plan (specs/<feature>.md) for human approval.",
+              playwright_planner),
+        Skill("playwright_generation", "Playwright generator",
               "Generates a Page-Object-Model Playwright suite: spec, page "
               "object, externalised data, fixtures and env-driven config.",
               playwright_generation),
@@ -649,5 +829,14 @@ SKILLS: dict[str, Skill] = {
               "Reviews test code for performance/flakiness anti-patterns "
               "(fixed waits, networkidle, serial execution).",
               performance_review),
+        Skill("failure_analysis", "Failure analysis",
+              "Classifies a Playwright failure log (locator, timing, "
+              "assertion/product, environment, auth/data, infrastructure) "
+              "with root cause and next action.",
+              failure_analysis),
+        Skill("playwright_healer", "Playwright healer",
+              "Healer agent: proposes bounded, human-approved repairs "
+              "from a failure log; never skips or weakens assertions.",
+              playwright_healer),
     ]
 }

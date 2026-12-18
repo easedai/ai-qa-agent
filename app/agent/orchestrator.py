@@ -23,7 +23,8 @@ from .skills import SKILLS, AgentContext, SkillResult
 
 # Skills that only make sense once test cases exist; the planner always
 # schedules them after the generation step.
-_POST_GENERATION_SKILLS = ("coverage_review", "playwright_generation",
+_POST_GENERATION_SKILLS = ("coverage_review", "playwright_planner",
+                          "playwright_generation",
                           "test_code_review", "security_review",
                           "performance_review")
 
@@ -35,6 +36,7 @@ _DEFAULT_PIPELINE = [
     "test_data_generation",
     "coverage_review",
     "coding_standards",
+    "playwright_planner",
     "playwright_generation",
     "test_code_review",
     "security_review",
@@ -53,6 +55,14 @@ _GOAL_HINTS = {
     "performance": "performance_review",
     "standards": "coding_standards",
     "page object": "playwright_generation",
+    "planner": "playwright_planner",
+    "plan": "playwright_planner",
+    "generator": "playwright_generation",
+    "healer": "playwright_healer",
+    "heal": "playwright_healer",
+    "failure": "failure_analysis",
+    "flaky": "failure_analysis",
+    "triage": "failure_analysis",
 }
 
 
@@ -108,13 +118,14 @@ class QAAgent:
             goal: str = "Generate reviewed test cases with coverage analysis",
             test_types: list[str] | None = None, max_cases: int = 20,
             engine: str = "auto", code_under_review: str = "",
+            failure_log: str = "",
             requested_skills: list[str] | None = None) -> AgentResult:
         plan = self.plan(goal, requested_skills)
         ctx = AgentContext(
             feature=feature, requirement=requirement,
             acceptance_criteria=acceptance_criteria,
             test_types=test_types or [], max_cases=max_cases, engine=engine,
-            code_under_review=code_under_review,
+            code_under_review=code_under_review, failure_log=failure_log,
         )
 
         trace: list[TraceStep] = []
