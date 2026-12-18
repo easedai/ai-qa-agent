@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from . import storage
 from .agent import QAAgent, list_skills
 from .features import feature_status, is_enabled, set_runtime_override
 from .generator import TEST_TYPES, generate
@@ -40,6 +41,11 @@ class GenerateRequest(BaseModel):
     test_types: list[str] = Field(default_factory=lambda: list(TEST_TYPES))
     max_cases: int = Field(default=20, ge=1, le=50)
     engine: str = Field(default="auto", pattern="^(auto|demo|llm)$")
+    project_id: int | None = Field(
+        default=None,
+        description="Saved project to attach this run to (persistence); "
+                    "omit to auto-create/find one named after the feature.",
+    )
 
 
 class ExportRequest(BaseModel):
@@ -71,6 +77,47 @@ class AgentRunRequest(GenerateRequest):
     )
 
 
+def _persistence_enabled() -> bool:
+    return is_enabled("persistence")
+
+
+def _require_persistence() -> None:
+    if not _persistence_enabled():
+        raise HTTPException(
+            status_code=403,
+            detail="Persistence is disabled. Enable it with "
+                   "FEATURE_PERSISTENCE=true or POST /api/features/persistence.",
+        )
+
+
+def _save_run(kind: str, payload: GenerateRequest, data: dict,
+              goal: str = "") -> dict:
+    """Auto-save a generate/agent result when persistence is on.
+
+    Backwards compatible: only adds run_id/project_id and enriches each
+    test case with db_id/status/reviewer/version.
+    """
+    if not _persistence_enabled():
+        return {**data, "run_id": None, "project_id": None}
+    try:
+        saved = storage.save_run(
+            kind=kind,
+            feature=data.get("feature", payload.feature.strip()),
+            requirement=payload.requirement.strip(),
+            acceptance_criteria=payload.acceptance_criteria.strip(),
+            goal=goal,
+            engine=data.get("engine", ""),
+            coverage=data.get("coverage", {}),
+            risks_and_gaps=data.get("risks_and_gaps", []),
+            test_cases=data.get("test_cases", []),
+            project_id=payload.project_id,
+        )
+    except Exception:  # persistence must never break generation
+        return {**data, "run_id": None, "project_id": None}
+    return {**data, "run_id": saved["run_id"], "project_id": saved["project_id"],
+            "test_cases": saved["test_cases"]}
+
+
 @app.get("/api/health")
 def health() -> dict:
     provider = selected_provider_name()
@@ -80,6 +127,7 @@ def health() -> dict:
         "llm_provider": provider,
         "engine": "llm" if provider else "demo",
         "test_types": list(TEST_TYPES),
+        "persistence": _persistence_enabled(),
     }
 
 
@@ -99,7 +147,7 @@ def generate_test_cases(payload: GenerateRequest) -> dict:
         max_cases=payload.max_cases,
         engine=payload.engine,
     )
-    return result.to_dict()
+    return _save_run("generate", payload, result.to_dict())
 
 
 @app.get("/api/agent/skills")
@@ -131,7 +179,7 @@ def run_agent(payload: AgentRunRequest) -> dict:
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return result.to_dict()
+    return _save_run("agent", payload, result.to_dict(), goal=payload.goal.strip())
 
 
 # ---------------------------------------------------------------------------
@@ -222,6 +270,91 @@ def slack_notify(payload: SlackNotifyRequest) -> dict:
 @app.post("/api/integrations/figma/file")
 def figma_file(payload: FigmaFileRequest) -> dict:
     return _integration_client("figma").file_summary(payload.file_key)
+
+
+
+# ---------------------------------------------------------------------------
+# Persistence: projects, run history, edit/approve workflow
+# ---------------------------------------------------------------------------
+
+class ProjectRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    description: str = Field(default="", max_length=1000)
+
+
+class CasePatchRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=300)
+    type: str | None = None
+    priority: str | None = Field(default=None, pattern="^(High|Medium|Low)$")
+    preconditions: str | None = None
+    steps: list[str] | None = None
+    test_data: str | None = None
+    expected_result: str | None = None
+    tags: list[str] | None = None
+    status: str | None = Field(default=None, pattern="^(draft|approved|rejected)$")
+    reviewer: str | None = Field(default=None, max_length=120)
+
+
+@app.post("/api/projects", status_code=201)
+def create_project(payload: ProjectRequest) -> dict:
+    _require_persistence()
+    return storage.create_project(payload.name, payload.description)
+
+
+@app.get("/api/projects")
+def list_projects() -> dict:
+    _require_persistence()
+    return {"projects": storage.list_projects()}
+
+
+@app.get("/api/projects/{project_id}")
+def get_project(project_id: int) -> dict:
+    _require_persistence()
+    project = storage.get_project(project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    return project
+
+
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: int) -> dict:
+    _require_persistence()
+    if not storage.delete_project(project_id):
+        raise HTTPException(status_code=404, detail="Project not found.")
+    return {"deleted": True, "project_id": project_id}
+
+
+@app.get("/api/runs")
+def list_runs(limit: int = 50, project_id: int | None = None) -> dict:
+    """Run history, newest first."""
+    _require_persistence()
+    return {"runs": storage.list_runs(limit=limit, project_id=project_id)}
+
+
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: int) -> dict:
+    _require_persistence()
+    run = storage.get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Run not found.")
+    return run
+
+
+@app.patch("/api/cases/{case_id}")
+def patch_case(case_id: int, payload: CasePatchRequest) -> dict:
+    """Edit a saved case and/or set its review status + reviewer.
+
+    Every patch bumps the case version.
+    """
+    _require_persistence()
+    try:
+        case = storage.update_case(
+            case_id, payload.model_dump(exclude_unset=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if case is None:
+        raise HTTPException(status_code=404, detail="Test case not found.")
+    return case
 
 
 @app.post("/api/export")

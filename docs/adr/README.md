@@ -15,6 +15,7 @@ New decisions get the next number; superseded ADRs are marked, not deleted.
 | [0008](0008-astryx-frontend.md) | Astryx design system frontend (React), vanilla fallback kept | Accepted |
 | [0009](0009-testing-standards-and-review-skills.md) | Testing standards enforced by review skills | Accepted |
 | [0010](0010-linting-and-sast.md) | Linting and SAST (ESLint, Ruff, Bandit, CodeQL) | Accepted |
+| [0011](0011-sqlite-persistence.md) | SQLite persistence with edit/approve workflow | Accepted |
 
 ## Template
 

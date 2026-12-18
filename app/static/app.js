@@ -74,6 +74,7 @@ async function generate() {
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     current = await response.json();
     localStorage.setItem("lastGeneration", JSON.stringify(current));
+    loadHistory();
     render();
     $("status").textContent =
       `Generated ${current.test_cases.length} test cases with the ${current.engine} engine.` +
@@ -120,15 +121,23 @@ function render() {
         <span class="tag">${escapeHtml(tc.type)}</span>
         <span class="tag priority-${escapeHtml(tc.priority)}">${escapeHtml(tc.priority)} priority</span>
         ${(tc.tags || []).map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}
+        ${tc.status ? `<span class="tag status-${escapeHtml(tc.status)}">${escapeHtml(tc.status)}${tc.reviewer ? ` by ${escapeHtml(tc.reviewer)}` : ""} · v${tc.version || 1}</span>` : ""}
       </div>
       <p><strong>Preconditions:</strong> ${escapeHtml(tc.preconditions)}</p>
       <p><strong>Steps:</strong></p>
       <ol>${(tc.steps || []).map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
       <p><strong>Test data:</strong> ${escapeHtml(tc.test_data)}</p>
       <p><strong>Expected result:</strong> ${escapeHtml(tc.expected_result)}</p>
+      ${current.run_id && tc.db_id ? `<div class="actions">
+        <button data-review="approved" data-case="${tc.db_id}" type="button">Approve</button>
+        <button data-review="rejected" data-case="${tc.db_id}" type="button">Reject</button>
+      </div>` : ""}
     </article>`).join("")
     : "<p>No test cases match the current filters.</p>";
 
+  document.querySelectorAll("[data-review]").forEach((button) => {
+    button.addEventListener("click", () => reviewCase(button.dataset.case, button.dataset.review));
+  });
   document.querySelectorAll("[data-remove]").forEach((button) => {
     button.addEventListener("click", () => {
       current.test_cases = current.test_cases.filter((tc) => tc.id !== button.dataset.remove);
@@ -165,7 +174,9 @@ async function runAgent() {
     current = {
       feature: agent.feature, engine: agent.engine, test_cases: agent.test_cases,
       coverage: agent.coverage, risks_and_gaps: agent.risks_and_gaps,
+      run_id: agent.run_id, project_id: agent.project_id,
     };
+    loadHistory();
     localStorage.setItem("lastGeneration", JSON.stringify(current));
     render();
     renderAgent(agent);
@@ -206,6 +217,62 @@ function renderAgent(agent) {
       link.click();
       URL.revokeObjectURL(link.href);
     });
+  }
+}
+
+
+async function reviewCase(caseId, status) {
+  const reviewer = $("reviewer").value.trim();
+  try {
+    const response = await fetch(`/api/cases/${caseId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, reviewer }),
+    });
+    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    const updated = await response.json();
+    current.test_cases = current.test_cases.map((tc) =>
+      tc.db_id === updated.db_id ? { ...tc, ...updated } : tc);
+    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    render();
+    $("status").textContent = `Case ${updated.id} ${status}${reviewer ? ` by ${reviewer}` : ""} (v${updated.version}).`;
+  } catch (error) {
+    $("status").textContent = `Review failed: ${error.message}`;
+  }
+}
+
+async function loadHistory() {
+  try {
+    const response = await fetch("/api/runs?limit=10");
+    if (!response.ok) throw new Error("persistence off");
+    const data = await response.json();
+    $("history").innerHTML = data.runs.length ? data.runs.map((run) => `
+      <button data-run="${run.id}" type="button">
+        #${run.id} ${escapeHtml(run.feature)} · ${escapeHtml(run.kind)} ·
+        ${run.case_count} cases · ${escapeHtml(run.created_at)}
+      </button>`).join("")
+      : "No saved runs yet — generate test cases to create one.";
+    document.querySelectorAll("[data-run]").forEach((button) => {
+      button.addEventListener("click", () => loadRun(button.dataset.run));
+    });
+  } catch {
+    $("history").textContent = "Persistence is off (FEATURE_PERSISTENCE).";
+  }
+}
+
+async function loadRun(runId) {
+  try {
+    const run = await (await fetch(`/api/runs/${runId}`)).json();
+    current = {
+      feature: run.feature, engine: run.engine, test_cases: run.test_cases,
+      coverage: run.coverage, risks_and_gaps: run.risks_and_gaps,
+      run_id: run.id, project_id: run.project_id,
+    };
+    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    render();
+    $("status").textContent = `Loaded saved run #${run.id} (${run.test_cases.length} cases).`;
+  } catch (error) {
+    $("status").textContent = `Could not load run: ${error.message}`;
   }
 }
 
@@ -265,6 +332,7 @@ async function loadFeatures() {
           body: JSON.stringify({ enabled: checkbox.checked }),
         });
         loadFeatures();
+loadHistory();
       });
     });
   } catch {

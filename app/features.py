@@ -56,6 +56,9 @@ FEATURES: dict[str, Feature] = {
                 "Amazon Bedrock LLM provider.", False),
         Feature("llm_github_models", "LLM: GitHub Models",
                 "GitHub Models inference API (GitHub token, models:read).", False),
+        Feature("persistence", "Persistence",
+                "Save projects, runs and test cases to SQLite with an "
+                "edit/approve review workflow.", True),
         Feature("astryx_frontend", "Astryx frontend",
                 "Serve the React + Astryx design-system frontend "
                 "(frontend/dist) instead of the vanilla frontend.", True),

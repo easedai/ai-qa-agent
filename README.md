@@ -29,7 +29,10 @@ offline engine instead of erroring.
   engineer reviewing a story before writing tests
 - Search, filter by type/priority, remove cases
 - Export to CSV (for TestRail/Zephyr/Excel import), Markdown or JSON
-- Last generated set is restored from local storage
+- **Persistence + review workflow** — projects, runs and cases auto-save
+  to SQLite (`FEATURE_PERSISTENCE`, on by default); history panel in both
+  UIs, edit/approve/reject cases with reviewer and version tracking
+- Last generated set is also restored from local storage
 - **QA agent with 16 skills** — requirement analysis, equivalence
   partitioning, boundary value analysis, decision tables, test-data
   generation, API/security checks, coverage review, coding-standards /
@@ -148,6 +151,15 @@ curl -X POST http://127.0.0.1:8000/api/generate \
 - `POST /api/integrations/slack/notify` — send a Slack message (`FEATURE_SLACK`)
 - `POST /api/integrations/figma/file` — Figma file summary (`FEATURE_FIGMA`)
 - `POST /api/export` — export cases as `csv`, `markdown` or `json`
+- `POST/GET /api/projects`, `GET/DELETE /api/projects/{id}` — saved projects
+- `GET  /api/runs` / `GET /api/runs/{id}` — run history with saved cases
+- `PATCH /api/cases/{id}` — edit a case and/or set status
+  (`draft|approved|rejected`) + reviewer; bumps `version`
+
+Generate/agent responses include `run_id`/`project_id` and each case
+carries `db_id`/`status`/`reviewer`/`version` when persistence is on
+(toggle `FEATURE_PERSISTENCE`, DB at `QA_AGENT_DB_PATH`/`DATABASE_URL`,
+default `data/ai_qa_agent.db`). See ADR-0011.
 
 ## Run the tests
 

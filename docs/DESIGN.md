@@ -161,7 +161,8 @@ feature. Validation is declarative (Pydantic) at the boundary.
 
 ## 11. Roadmap
 
-1. Saved projects/history (SQLite → PostgreSQL) and edit/approve flow.
+1. ~~Saved projects/history and edit/approve flow~~ — done (SQLite,
+   ADR-0011); PostgreSQL + auth when multi-user.
 2. Duplicate detection against an existing suite.
 3. TestRail/Zephyr/Xray push; Cypress generation alongside Playwright.
 4. Requirement-change impact analysis.

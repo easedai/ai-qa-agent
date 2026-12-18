@@ -8,3 +8,5 @@ playwright-report/
 test-results/
 frontend/dist/
 .ruff_cache/
+data/
+*.db

@@ -67,6 +67,8 @@ export default function App() {
   const [typeFilter, setTypeFilter] = useState(null);
   const [priorityFilter, setPriorityFilter] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [reviewer, setReviewer] = useState('');
+  const [history, setHistory] = useState(null);
 
   async function loadFeatures() {
     try {
@@ -98,6 +100,10 @@ export default function App() {
       setConfigured(Object.fromEntries(
         integrationsData.integrations.map((item) => [item.name, item.configured])));
     }).catch(() => setFeatures([]));
+    fetch('/api/runs?limit=10')
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('off'))))
+      .then((data) => setHistory(data.runs))
+      .catch(() => setHistory(false));
   }, []);
 
   function payload() {
@@ -128,6 +134,52 @@ export default function App() {
     localStorage.setItem('lastGeneration', JSON.stringify(result));
   }
 
+
+  async function loadHistory() {
+    try {
+      const response = await fetch('/api/runs?limit=10');
+      if (!response.ok) throw new Error('persistence off');
+      setHistory((await response.json()).runs);
+    } catch {
+      setHistory(false);
+    }
+  }
+
+  async function loadRun(runId) {
+    try {
+      const run = await (await fetch(`/api/runs/${runId}`)).json();
+      setAgent(null);
+      remember({
+        feature: run.feature, engine: run.engine, test_cases: run.test_cases,
+        coverage: run.coverage, risks_and_gaps: run.risks_and_gaps,
+        run_id: run.id, project_id: run.project_id,
+      });
+      setStatus(`Loaded saved run #${run.id} (${run.test_cases.length} cases).`);
+    } catch (error) {
+      setStatus(`Could not load run: ${error.message}`);
+    }
+  }
+
+  async function reviewCase(tc, status) {
+    try {
+      const response = await fetch(`/api/cases/${tc.db_id}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({status, reviewer: reviewer.trim()}),
+      });
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      const updated = await response.json();
+      remember({
+        ...current,
+        test_cases: current.test_cases.map((item) =>
+          item.db_id === updated.db_id ? {...item, ...updated} : item),
+      });
+      setStatus(`Case ${updated.id} ${status}${reviewer.trim() ? ` by ${reviewer.trim()}` : ''} (v${updated.version}).`);
+    } catch (error) {
+      setStatus(`Review failed: ${error.message}`);
+    }
+  }
+
   async function generate() {
     if (!validate()) return;
     setBusy(true);
@@ -142,6 +194,7 @@ export default function App() {
       const result = await response.json();
       setAgent(null);
       remember(result);
+      loadHistory();
       setStatus(`Generated ${result.test_cases.length} test cases with the ${result.engine} engine.` +
         (result.warning ? ` ${result.warning}` : ''));
     } catch (error) {
@@ -170,7 +223,9 @@ export default function App() {
         feature: result.feature, engine: result.engine,
         test_cases: result.test_cases, coverage: result.coverage,
         risks_and_gaps: result.risks_and_gaps,
+        run_id: result.run_id, project_id: result.project_id,
       });
+      loadHistory();
       setAgent(result);
       setStatus(`Agent finished ${result.trace.length} steps and generated ${result.test_cases.length} test cases.`);
     } catch (error) {
@@ -281,6 +336,31 @@ export default function App() {
               boundary values, coverage review, Playwright generation and more.
             </Text>
             {status && <Text role="status">{status}</Text>}
+
+            <TextInput label="Reviewer name (for approve/reject)" value={reviewer}
+              onChange={setReviewer} placeholder="e.g. Md" />
+
+            <VStack gap={3} data-testid="history-panel">
+              <Heading level={3}>Saved run history</Heading>
+              {history === null && <Text color="secondary">Loading…</Text>}
+              {history === false && (
+                <Text color="secondary">Persistence is off (FEATURE_PERSISTENCE).</Text>
+              )}
+              {Array.isArray(history) && history.length === 0 && (
+                <Text color="secondary">
+                  No saved runs yet — generate test cases to create one.
+                </Text>
+              )}
+              {Array.isArray(history) && history.map((run) => (
+                <Button key={run.id} variant="ghost" size="sm"
+                  label={`#${run.id} ${run.feature} · ${run.kind} · ${run.case_count} cases · ${run.created_at}`}
+                  onClick={() => loadRun(run.id)} />
+              ))}
+              <Text color="secondary">
+                Runs auto-save to SQLite when persistence is on. Click a run
+                to reload its cases.
+              </Text>
+            </VStack>
 
             <VStack gap={3} data-testid="features-panel">
               <Heading level={3}>Feature toggles &amp; integrations</Heading>
@@ -425,6 +505,9 @@ export default function App() {
                   <Badge label={tc.type} />
                   <Badge label={`${tc.priority} priority`} />
                   {(tc.tags || []).map((tag) => <Badge key={tag} label={tag} />)}
+                  {tc.status && (
+                    <Badge label={`${tc.status}${tc.reviewer ? ` by ${tc.reviewer}` : ''} · v${tc.version || 1}`} />
+                  )}
                 </HStack>
                 <Text><strong>Preconditions:</strong> {tc.preconditions}</Text>
                 <VStack gap={1}>
@@ -435,6 +518,14 @@ export default function App() {
                 </VStack>
                 <Text><strong>Test data:</strong> {tc.test_data}</Text>
                 <Text><strong>Expected result:</strong> {tc.expected_result}</Text>
+                {current.run_id && tc.db_id && (
+                  <HStack gap={2}>
+                    <Button label="Approve" variant="secondary" size="sm"
+                      onClick={() => reviewCase(tc, 'approved')} />
+                    <Button label="Reject" variant="ghost" size="sm"
+                      onClick={() => reviewCase(tc, 'rejected')} />
+                  </HStack>
+                )}
               </VStack>
             </Card>
           ))}

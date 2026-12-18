@@ -10,10 +10,12 @@
 ## 1. System overview
 
 A single FastAPI service serves the JSON API and the static frontend.
-There is no database yet: state is per-request, plus browser local
-storage for the last generated set and in-memory feature-toggle
-overrides. External systems are reached only through toggled
-integration clients or the optional LLM provider.
+Persistence is SQLite via the standard library (`app/storage.py`,
+ADR-0011), gated by `FEATURE_PERSISTENCE` (default on): projects, runs
+and test cases with review state survive restarts. Browser local
+storage still restores the last generated set, and feature-toggle
+overrides remain in-memory. External systems are reached only through
+toggled integration clients or the optional LLM provider.
 
 ```mermaid
 flowchart TB
@@ -117,7 +119,10 @@ sequenceDiagram
 
 ## 4. Data model
 
-No persistent store yet. Core in-memory models:
+SQLite tables (`app/storage.py`): `projects`, `runs` (inputs,
+coverage, risks per generate/agent execution) and `test_cases`
+(case fields plus `status` draft/approved/rejected, `reviewer`,
+`version`, timestamps). Core in-memory models:
 
 - `TestCase` — id, title, type, priority, preconditions, steps,
   test data, expected result, tags.
@@ -129,9 +134,8 @@ No persistent store yet. Core in-memory models:
 - `Feature` — name, title, description, default; state resolved at
   call time.
 
-Planned persistence (roadmap): projects, requirements, generated
-suites with versions, review decisions — SQLite first, PostgreSQL when
-multi-user.
+PostgreSQL behind the same storage interface is the multi-user
+step (with auth/hardening); SQLite is single-writer by design.
 
 ## 5. Configuration
 
@@ -140,7 +144,9 @@ All configuration is environment variables (see `.env.example`):
 - LLM: `AI_PROVIDER` plus per-provider credentials (see LLM_PROVIDERS.md)
 - Toggles: `FEATURE_PLAYWRIGHT`, `FEATURE_GITHUB_ACTIONS`,
   `FEATURE_JIRA`, `FEATURE_AZURE_DEVOPS`, `FEATURE_SLACK`,
-  `FEATURE_FIGMA`
+  `FEATURE_FIGMA`, `FEATURE_PERSISTENCE`
+- Persistence: `QA_AGENT_DB_PATH` or `DATABASE_URL`
+  (default `data/ai_qa_agent.db`, gitignored)
 - Integration credentials: `JIRA_*`, `AZURE_DEVOPS_*`, `SLACK_*`,
   `FIGMA_ACCESS_TOKEN`
 

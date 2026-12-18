@@ -46,6 +46,17 @@
         boundary values, coverage review, Playwright generation and more.</p>
       <p id="status" class="status" role="status"></p>
 
+      <label>Reviewer name (for approve/reject)
+        <input id="reviewer" type="text" placeholder="e.g. Md" />
+      </label>
+
+      <fieldset data-testid="history-panel">
+        <legend>Saved run history</legend>
+        <div id="history" class="features">Loading…</div>
+        <p class="hint">Runs auto-save to SQLite when persistence is on
+          (<code>FEATURE_PERSISTENCE</code>). Click a run to reload its cases.</p>
+      </fieldset>
+
       <fieldset data-testid="features-panel">
         <legend>Feature toggles &amp; integrations</legend>
         <div id="features" class="features">Loading…</div>
