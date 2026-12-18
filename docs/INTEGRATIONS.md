@@ -25,11 +25,21 @@ providers, Integrations, Quality skills, Platform & security — from
 group metadata in `app/features.py`, exposed via `GET /api/features`
 (`groups` plus a `group` field per feature).
 
-Toggle resolution: runtime override (`POST /api/features/{name}`, also in
-the web UI) → environment variable → built-in default. External
-integrations default to **off** and still need credentials after enabling.
-In deployed mode (`QA_AGENT_ENV=production`) runtime overrides are
-locked (`403`) and ignored — toggles are environment-only (ADR-0016).
+Toggle resolution: **persisted override** (`POST /api/features/{name}`,
+also the Settings UI; stored in the SQLite `settings` table, so changes
+survive restart) → environment variable → built-in default.
+`GET /api/features` reports each feature's `source`
+(`persisted`/`env`/`default`). `DELETE /api/features/overrides` resets
+all toggles to env/default. External integrations default to **off**
+and still need credentials after enabling. In deployed mode
+(`QA_AGENT_ENV=production`) toggle changes are locked (`403`) and
+persisted overrides are ignored — toggles are environment-only
+(ADR-0016/0020).
+
+The UI is wired to the toggles: source cards (Jira/Azure DevOps/Figma),
+the OpenAPI/Analytics/History/Profile views and the
+TestRail/Zephyr/Xray push buttons render only when their toggle is on;
+Settings always lists every toggle. Toggling updates the UI live.
 
 Check status (never returns credential values):
 
@@ -195,7 +205,8 @@ curl -X POST http://127.0.0.1:8000/api/cases/duplicates \
 
 - Credentials are read from environment variables only — never accepted
   in API requests, never returned by status endpoints, never logged.
-- Runtime toggle overrides are in-memory and intended for local/demo
-  use; set `QA_AGENT_ENV=production` when deployed so toggles are
-  env-only, enable `FEATURE_AUTH` with a strong `QA_AGENT_API_KEY`,
+- Persisted toggle overrides are intended for local/demo use; set
+  `QA_AGENT_ENV=production` when deployed so toggles are env-only
+  (saved overrides ignored), enable `FEATURE_AUTH` with a strong
+  `QA_AGENT_API_KEY`,
   and serve over TLS (see the README production checklist, ADR-0016).

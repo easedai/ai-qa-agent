@@ -92,7 +92,8 @@ def test_production_locks_runtime_toggles(monkeypatch):
 def test_local_toggle_still_works():
     response = client.post("/api/features/slack", json={"enabled": True})
     assert response.status_code == 200
-    assert response.json() == {"name": "slack", "enabled": True}
+    assert response.json() == {"name": "slack", "enabled": True,
+                               "source": "persisted", "persisted": True}
 
 
 def test_audit_log_records_mutations_without_secrets(monkeypatch):

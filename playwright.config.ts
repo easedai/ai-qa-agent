@@ -45,7 +45,10 @@ export default defineConfig({
     ? {
         command: 'python -m uvicorn app.main:app --port 8000',
         url: 'http://127.0.0.1:8000/api/health',
-        reuseExistingServer: !process.env.CI,
+        // Isolated DB: toggle/profile changes in e2e must not touch the
+        // developer's data/ai_qa_agent.db (persisted toggles, ADR-0020).
+        env: { ...process.env, QA_AGENT_DB_PATH: 'data/e2e-test.db' },
+        reuseExistingServer: false,
         timeout: 60_000,
       }
     : undefined,

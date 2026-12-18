@@ -55,12 +55,48 @@ export class AgentPage {
     await expect(this.agentPanel).toContainText('QA agent trace');
   }
 
+  async expandNav(): Promise<void> {
+    // Mobile: the Astryx side nav starts collapsed behind a toggle.
+    const toggle = this.page.getByRole('button', { name: 'Open navigation' });
+    if (await toggle.isVisible().catch(() => false)) {
+      await toggle.click();
+    }
+  }
+
   async openSettings(): Promise<void> {
-    await this.page.getByRole('button', { name: /settings/i }).first().click();
+    await this.expandNav();
+    const settings = this.page.getByRole('button', { name: /settings/i }).first();
+    await expect(settings).toBeVisible();
+    await settings.click();
     await expect(this.featuresPanel).toBeVisible();
   }
 
   featureToggle(name: string): Locator {
     return this.page.getByTestId(`feature-${name}`);
+  }
+
+  async toggleFeature(name: string): Promise<void> {
+    // Click the switch/checkbox itself, not the label/description text.
+    await this.featureToggle(name).locator('input').first().click();
+  }
+
+  async openGenerate(): Promise<void> {
+    await this.expandNav();
+    const generate = this.page.getByRole('button', { name: /^generate$/i }).first();
+    await expect(generate).toBeVisible();
+    await generate.click();
+    await expect(this.generateButton).toBeVisible();
+  }
+
+  sourceCard(name: string): Locator {
+    return this.page.getByTestId(`source-card-${name}`);
+  }
+
+  navItem(label: string): Locator {
+    return this.page.getByRole('button', { name: label, exact: true }).first();
+  }
+
+  async resetToggles(): Promise<void> {
+    await this.page.request.delete('/api/features/overrides');
   }
 }

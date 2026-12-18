@@ -88,7 +88,10 @@ offline engine instead of erroring.
 - **Feature-toggled integrations** — Jira and Azure DevOps requirement
   import, Slack notifications and Figma file summaries, each behind its
   own `FEATURE_*` toggle and off by default
-  (see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md))
+  (see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)). Toggles are wired
+  to the UI: disabled integrations/views/buttons are not shown at all,
+  changes in Settings are saved (SQLite) and survive restart, and the
+  UI updates live (ADR-0020)
 - **Test-management export + duplicate detection** — push approved cases
   to TestRail, Zephyr Scale or Xray (each toggled, off by default,
   credentials via env; mocked-HTTP verified, ADR-0014), and check
@@ -101,7 +104,8 @@ offline engine instead of erroring.
   off by default so the local demo stays zero-config; `X-API-Key` vs
   `QA_AGENT_API_KEY`, health + static shell public), per-IP rate
   limiting (`FEATURE_RATE_LIMIT`), env-only feature toggles in deployed
-  mode (`QA_AGENT_ENV=production` locks runtime overrides), SQLite
+  mode (`QA_AGENT_ENV=production` locks toggle changes and ignores
+  saved overrides), SQLite
   audit log of mutating API actions (`FEATURE_AUDIT_LOG`,
   `GET /api/audit`, no bodies/secrets), request metrics
   (`FEATURE_METRICS`, `GET /api/metrics`) and security headers
@@ -206,7 +210,9 @@ curl -X POST http://127.0.0.1:8000/api/generate \
   takes an explicit `skills` pipeline) and return trace + artefacts
 - `GET  /api/llm/providers` — LLM provider toggle/configured/selected status
 - `GET  /api/features` / `POST /api/features/{name}` — feature toggles
-  (runtime overrides locked with `403` when `QA_AGENT_ENV=production`)
+  (changes persisted in SQLite, `source` = persisted/env/default;
+  locked with `403` when `QA_AGENT_ENV=production`)
+- `DELETE /api/features/overrides` — reset toggles to env/default
 - `GET  /api/integrations` — integration toggle + configured status
 - `POST /api/integrations/jira/import` — import a Jira issue (toggle: `FEATURE_JIRA`)
 - `POST /api/integrations/azure-devops/import` — import a work item (`FEATURE_AZURE_DEVOPS`)

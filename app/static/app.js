@@ -29,7 +29,47 @@ function formatInTimezone(iso) {
     }).format(date);
   } catch { return iso; }
 }
-let featureStates = {};
+// Built-in defaults (mirror app/features.py); replaced on load.
+let featureStates = {jira: false, azure_devops: false, figma: false,
+  slack: false, testrail: false, zephyr: false, xray: false,
+  openapi: true, analytics: true, persistence: true, profile: true};
+// View -> toggle that must be on for the view to exist (ADR-0020).
+const VIEW_FEATURES = {openapi: "openapi", analytics: "analytics",
+  history: "persistence", profile: "profile"};
+
+function showView(name) {
+  document.querySelectorAll("[data-nav]").forEach((item) =>
+    item.classList.toggle("active", item.dataset.nav === name));
+  document.querySelectorAll("[data-view]").forEach((view) => {
+    view.hidden = view.dataset.view !== name;
+  });
+}
+
+// UI visibility is wired to toggles: disabled integrations/views are
+// not rendered at all (Settings always lists every toggle).
+function applyFeatureVisibility() {
+  document.querySelectorAll("[data-nav]").forEach((button) => {
+    const feature = VIEW_FEATURES[button.dataset.nav];
+    button.hidden = Boolean(feature && !featureStates[feature]);
+  });
+  const currentView = document.querySelector("[data-view]:not([hidden])");
+  if (currentView && VIEW_FEATURES[currentView.dataset.view]
+      && !featureStates[VIEW_FEATURES[currentView.dataset.view]]) {
+    showView("generate");
+  }
+  let visibleSources = 0;
+  ["jira", "azure_devops", "figma"].forEach((type) => {
+    const card = document.querySelector(
+      `[data-testid="source-card-${type}"]`);
+    card.hidden = !featureStates[type];
+    if (featureStates[type]) visibleSources += 1;
+  });
+  $("sourceNoneHint").hidden = visibleSources > 0;
+  document.querySelectorAll("[data-push]").forEach((button) => {
+    button.hidden = !featureStates[button.dataset.push];
+  });
+  renderSourceState();
+}
 let configuredStates = {};
 const EXECUTION_LABELS = {not_run: "Not Run", pass: "Pass", fail: "Fail",
   blocked: "Blocked", skipped: "Skipped"};
@@ -597,9 +637,7 @@ function renderSourceState() {
       !checkbox.checked;
     if (checkbox.checked) selected += 1;
     document.querySelector(`[data-source-state="${type}"]`).textContent =
-      !featureStates[type]
-        ? `This integration is off. Enable it in Settings (FEATURE_${type.toUpperCase()}).`
-        : !configuredStates[type]
+      !configuredStates[type]
           ? "Enabled but not configured — set its environment variables "
             + "(see docs/INTEGRATIONS.md), then fetch."
           : "";
@@ -794,7 +832,7 @@ async function loadFeatures() {
     configuredStates = configured;
     featureStates = Object.fromEntries(
       featuresData.features.map((item) => [item.name, item.enabled]));
-    renderSourceState();
+    applyFeatureVisibility();
     const groups = featuresData.groups?.length
       ? featuresData.groups
       : [{ name: "all", title: "All features", description: "" }];
@@ -817,7 +855,11 @@ async function loadFeatures() {
                 feature.name in configured
                   ? (configured[feature.name]
                     ? " · configured" : " · not configured")
-                  : ""}</span></span>
+                  : ""}${feature.source
+                  ? ` · ${{persisted: "saved", env: "env",
+                    default: "default"}[feature.source]
+                    || feature.source}` : ""}${
+                  feature.locked ? " · locked" : ""}</span></span>
             <span class="hint">${escapeHtml(feature.description)}
               (<code>${escapeHtml(feature.env_var)}</code>)</span>
           </span>
@@ -826,12 +868,22 @@ async function loadFeatures() {
     }).join("");
     document.querySelectorAll("[data-feature]").forEach((checkbox) => {
       checkbox.addEventListener("change", async () => {
-        await apiFetch(`/api/features/${checkbox.dataset.feature}`, {
+        const name = checkbox.dataset.feature;
+        const response = await apiFetch(`/api/features/${name}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ enabled: checkbox.checked }),
         });
-        loadFeatures();
+        const data = await response.json().catch(() => ({}));
+        $("status").textContent = response.ok
+          ? `${name} ${checkbox.checked ? "enabled" : "disabled"} — `
+            + "saved. The UI updates immediately and the change "
+            + "survives restart."
+          : `Toggle failed: ${data.detail || response.status}`;
+        // Live update without reload (nav/cards/push buttons).
+        await loadFeatures();
+        loadHistory(); loadAnalytics();
+        if (name === "profile" && checkbox.checked) loadProfile();
       });
     });
   } catch {
@@ -870,6 +922,17 @@ document.querySelectorAll("[data-source-fetch]").forEach((button) => {
   button.addEventListener("click", () => fetchSource(button.dataset.sourceFetch));
 });
 $("profileSave").addEventListener("click", saveProfile);
+$("featuresReset").addEventListener("click", async () => {
+  const response = await apiFetch("/api/features/overrides",
+    {method: "DELETE"});
+  const data = await response.json().catch(() => ({}));
+  $("status").textContent = response.ok
+    ? `Reset ${data.removed} saved toggle override(s) to `
+      + "environment/default values."
+    : `Reset failed: ${data.detail || response.status}`;
+  await loadFeatures();
+  loadHistory(); loadAnalytics();
+});
 ["profileNameInput", "profileRole", "profileDesignation", "profileTimezone"]
   .forEach((id) => $(id).addEventListener("input", renderProfile));
 loadProfile();
@@ -889,11 +952,6 @@ try {
 
 // Product shell navigation: one view per task.
 document.querySelectorAll("[data-nav]").forEach((button) => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll("[data-nav]").forEach((item) =>
-      item.classList.toggle("active", item === button));
-    document.querySelectorAll("[data-view]").forEach((view) => {
-      view.hidden = view.dataset.view !== button.dataset.nav;
-    });
-  });
+  button.addEventListener("click", () => showView(button.dataset.nav));
 });
+applyFeatureVisibility();

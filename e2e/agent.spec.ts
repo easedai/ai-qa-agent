@@ -31,3 +31,44 @@ test.describe('AI QA Agent', () => {
     }
   });
 });
+
+test.describe('Feature toggle wiring (ADR-0020)', () => {
+  // Toggle state is shared server state: run these serially.
+  test.describe.configure({ mode: 'serial' });
+  test('enabling Jira shows its source card, disabling hides it @regression @ui', async ({ agentPage, page }) => {
+    await agentPage.resetToggles();
+    await page.reload();
+    // Jira off by default: no card, hint instead.
+    await expect(agentPage.sourceCard('jira')).toBeHidden();
+    await expect(page.getByTestId('source-none-hint')).toBeVisible();
+    await expect(page.getByTestId('push-testrail')).toBeHidden();
+
+    await agentPage.openSettings();
+    await agentPage.toggleFeature('jira');
+    await agentPage.openGenerate();
+    await expect(agentPage.sourceCard('jira')).toBeVisible();
+    await expect(page.getByTestId('source-none-hint')).toBeHidden();
+
+    await agentPage.openSettings();
+    await agentPage.toggleFeature('jira');
+    await agentPage.openGenerate();
+    await expect(agentPage.sourceCard('jira')).toBeHidden();
+    await agentPage.resetToggles();
+  });
+
+  test('disabling OpenAPI hides its nav item, reset restores it @regression @ui', async ({ agentPage, page, isMobile }) => {
+    // Mobile side nav is a collapsed drawer; nav-item visibility is
+    // asserted on desktop (toggle behaviour itself is covered above).
+    test.skip(isMobile, 'nav drawer collapsed on mobile');
+    await agentPage.resetToggles();
+    await page.reload();
+    await agentPage.expandNav();
+    await expect(agentPage.navItem('OpenAPI')).toBeVisible();
+    await agentPage.openSettings();
+    await agentPage.toggleFeature('openapi');
+    await expect(agentPage.navItem('OpenAPI')).toBeHidden();
+    await page.getByTestId('features-reset').click();
+    await expect(agentPage.navItem('OpenAPI')).toBeVisible();
+    await agentPage.resetToggles();
+  });
+});

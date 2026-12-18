@@ -86,7 +86,8 @@ def test_features_and_integrations_endpoints():
         "astryx_frontend"}
 
     toggled = client.post("/api/features/slack", json={"enabled": True})
-    assert toggled.json() == {"name": "slack", "enabled": True}
+    assert toggled.json() == {"name": "slack", "enabled": True,
+                              "source": "persisted", "persisted": True}
     assert client.post("/api/features/nope", json={"enabled": True}).status_code == 404
 
     integrations = client.get("/api/integrations").json()["integrations"]

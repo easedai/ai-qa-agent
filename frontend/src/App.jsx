@@ -44,6 +44,18 @@ const SOURCE_CARDS = [
     testId: 'source-figma-key',
     hint: 'Frames and design text for UI test cases.'},
 ];
+// Built-in defaults (mirror app/features.py) so first paint already
+// hides disabled integrations/views; replaced by /api/features on load.
+const DEFAULT_FEATURES = {
+  jira: false, azure_devops: false, figma: false, slack: false,
+  testrail: false, zephyr: false, xray: false,
+  openapi: true, analytics: true, persistence: true, profile: true,
+};
+// View -> toggle that must be on for the view to exist (ADR-0020).
+const VIEW_FEATURES = {
+  openapi: 'openapi', analytics: 'analytics',
+  history: 'persistence', profile: 'profile',
+};
 const PROFILE_ROLES = ['QA Engineer', 'QA Lead', 'SDET', 'Manager',
   'Developer', 'Other'];
 const TIMEZONES = ['UTC', 'Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore',
@@ -243,7 +255,8 @@ export default function App() {
 
 
   function featureEnabled(name) {
-    return features.find((item) => item.name === name)?.enabled;
+    const item = features.find((entry) => entry.name === name);
+    return item ? item.enabled : DEFAULT_FEATURES[name];
   }
 
   async function fetchSource(type) {
@@ -603,12 +616,42 @@ export default function App() {
   }
 
   async function toggleFeature(name, enabled) {
-    await apiFetch(`/api/features/${name}`, {
+    const response = await apiFetch(`/api/features/${name}`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({enabled}),
     });
-    loadFeatures();
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setStatus(`Toggle failed: ${data.detail || response.status}`);
+    } else {
+      setStatus(`${name} ${enabled ? 'enabled' : 'disabled'} — saved. ` +
+        'The UI updates immediately and the change survives restart.');
+    }
+    // Live update: nav, source cards and push buttons re-render from
+    // the shared features state without a reload.
+    await loadFeatures();
+    loadHistory();
+    loadAnalytics();
+    if (name === 'profile' && enabled) {
+      apiFetch('/api/profile')
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error('off'))))
+        .then((data) => setProfile(data))
+        .catch(() => setProfile(false));
+    }
+  }
+
+  async function resetFeatureOverrides() {
+    const response = await apiFetch('/api/features/overrides',
+      {method: 'DELETE'});
+    const data = await response.json().catch(() => ({}));
+    setStatus(response.ok
+      ? `Reset ${data.removed} saved toggle override(s) to ` +
+        'environment/default values.'
+      : `Reset failed: ${data.detail || response.status}`);
+    await loadFeatures();
+    loadHistory();
+    loadAnalytics();
   }
 
   const visibleCases = useMemo(() => current.test_cases.filter((tc) =>
@@ -646,7 +689,11 @@ export default function App() {
     ['history', 'History', 'calendar'],
     ['profile', 'Profile', 'check'],
     ['settings', 'Settings', 'wrench'],
-  ];
+  ].filter(([id]) => !VIEW_FEATURES[id]
+    || featureEnabled(VIEW_FEATURES[id]));
+  // If the current view's toggle was switched off, fall back to Generate.
+  const activeView = VIEW_FEATURES[view]
+    && !featureEnabled(VIEW_FEATURES[view]) ? 'generate' : view;
   const viewTitles = {
     generate: ['Generate test cases', 'Requirement in, reviewed cases out.'],
     agent: ['QA Agent', 'Skill pipeline, trace and generated automation.'],
@@ -687,12 +734,24 @@ export default function App() {
             onClick={() => exportCases('markdown')} />
           <Button label="Export JSON" variant="secondary" size="sm"
             onClick={() => exportCases('json')} />
-          <Button label="Push to TestRail" variant="secondary" size="sm"
-            onClick={() => pushCases('testrail')} />
-          <Button label="Push to Zephyr" variant="secondary" size="sm"
-            onClick={() => pushCases('zephyr')} />
-          <Button label="Push to Xray" variant="secondary" size="sm"
-            onClick={() => pushCases('xray')} />
+          {featureEnabled('testrail') && (
+            <span data-testid="push-testrail">
+              <Button label="Push to TestRail" variant="secondary" size="sm"
+                onClick={() => pushCases('testrail')} />
+            </span>
+          )}
+          {featureEnabled('zephyr') && (
+            <span data-testid="push-zephyr">
+              <Button label="Push to Zephyr" variant="secondary" size="sm"
+                onClick={() => pushCases('zephyr')} />
+            </span>
+          )}
+          {featureEnabled('xray') && (
+            <span data-testid="push-xray">
+              <Button label="Push to Xray" variant="secondary" size="sm"
+                onClick={() => pushCases('xray')} />
+            </span>
+          )}
           <Button label="Check duplicates" variant="secondary" size="sm"
             onClick={checkDuplicates} />
         </HStack>
@@ -875,7 +934,9 @@ export default function App() {
     </VStack>
   );
 
-  const selectedSourceCount = SOURCE_CARDS
+  const visibleSourceCards = SOURCE_CARDS
+    .filter((card) => featureEnabled(card.id));
+  const selectedSourceCount = visibleSourceCards
     .filter((card) => enabledSources[card.id]).length;
   const sourcePanel = (
     <Card><VStack gap={4} padding={5} data-testid="source-panel">
@@ -885,13 +946,20 @@ export default function App() {
           <Badge label={`${attachedSources.length} attached`} />
         </span>
       </HStack>
-      <Text color="secondary">
-        Tick Jira, Azure DevOps and/or Figma — several can be active at
-        once, alongside the manual requirement below. Fetch each one and
-        attach it as context; generation combines everything attached.
-        Credentials stay in environment variables — never entered here.
-      </Text>
-      {SOURCE_CARDS.map((card) => {
+      {visibleSourceCards.length === 0 ? (
+        <Text color="secondary" data-testid="source-none-hint">
+          Enable integrations in Settings to fetch from Jira, Azure
+          DevOps or Figma. Until then, use the manual requirement below.
+        </Text>
+      ) : (
+        <Text color="secondary">
+          Tick the enabled integrations — several can be active at once,
+          alongside the manual requirement below. Fetch each one and
+          attach it as context; generation combines everything attached.
+          Credentials stay in environment variables — never entered here.
+        </Text>
+      )}
+      {visibleSourceCards.map((card) => {
         const preview = sourcePreviews[card.id];
         const attached = attachedSources.some(
           (item) => item.type === card.id);
@@ -909,14 +977,7 @@ export default function App() {
               {attached && <Badge label="Selected" />}
             </HStack>
             <Text color="secondary">{card.hint}</Text>
-            {enabledSources[card.id] && !featureEnabled(card.id) && (
-              <Text color="secondary">
-                This integration is off. Enable it in Settings
-                (FEATURE_{card.id.toUpperCase()}).
-              </Text>
-            )}
-            {enabledSources[card.id] && featureEnabled(card.id)
-              && !configured[card.id] && (
+            {enabledSources[card.id] && !configured[card.id] && (
               <Text color="secondary">
                 Enabled but not configured — set its environment variables
                 (see docs/INTEGRATIONS.md), then fetch.
@@ -1090,20 +1151,20 @@ export default function App() {
           <SideNavSection title="Workspace">
             {navItems.map(([id, label, icon]) => (
               <SideNavItem key={id} label={label} icon={icon}
-                isSelected={view === id} onClick={() => setView(id)} />
+                isSelected={activeView === id} onClick={() => setView(id)} />
             ))}
           </SideNavSection>
         </SideNav>
       )}>
       <VStack gap={5} maxWidth={1200} className="page">
         <VStack gap={1}>
-          <Heading level={1}>{viewTitles[view][0]}</Heading>
-          <Text color="secondary">{viewTitles[view][1]}</Text>
+          <Heading level={1}>{viewTitles[activeView][0]}</Heading>
+          <Text color="secondary">{viewTitles[activeView][1]}</Text>
         </VStack>
         {status && <Text role="status">{status}</Text>}
         {busy && <ProgressBar label="Working" isIndeterminate isLabelHidden />}
 
-        {view === 'generate' && (
+        {activeView === 'generate' && (
           <VStack gap={5}>
             {statCards}
             <Grid columns={{minWidth: 340, max: 2}} gap={5} align="start">
@@ -1116,7 +1177,7 @@ export default function App() {
           </VStack>
         )}
 
-        {view === 'agent' && (
+        {activeView === 'agent' && (
           <VStack gap={5}>
             {!agent && (
               <EmptyState title="No agent run yet"
@@ -1167,7 +1228,7 @@ export default function App() {
           </VStack>
         )}
 
-        {view === 'openapi' && (
+        {activeView === 'openapi' && (
           <VStack gap={5}>
             <Card><VStack gap={4} padding={5} data-testid="openapi-panel">
               <Heading level={2}>OpenAPI input</Heading>
@@ -1209,7 +1270,7 @@ export default function App() {
           </VStack>
         )}
 
-        {view === 'analytics' && (
+        {activeView === 'analytics' && (
           <Card><VStack gap={4} padding={5} data-testid="analytics-panel">
             <Heading level={2}>Flaky-test analytics</Heading>
             <span data-testid="analytics-report">
@@ -1270,7 +1331,7 @@ export default function App() {
           </VStack></Card>
         )}
 
-        {view === 'history' && (
+        {activeView === 'history' && (
           <Card><VStack gap={3} padding={5} data-testid="history-panel">
             <Heading level={2}>Saved run history</Heading>
             {history === null && <Text color="secondary">Loading…</Text>}
@@ -1295,7 +1356,7 @@ export default function App() {
           </VStack></Card>
         )}
 
-        {view === 'profile' && (
+        {activeView === 'profile' && (
           <Card><VStack gap={4} padding={5} data-testid="profile-panel">
             <HStack gap={4} vAlign="center" wrap="wrap">
               <Avatar name={profileForm.name || profile?.name || 'QA'}
@@ -1372,7 +1433,7 @@ export default function App() {
           </VStack></Card>
         )}
 
-        {view === 'settings' && (
+        {activeView === 'settings' && (
           <VStack gap={5}>
             <Card><VStack gap={4} padding={5}>
               <Heading level={2}>Access</Heading>
@@ -1393,11 +1454,21 @@ export default function App() {
               <VStack gap={1}>
                 <Heading level={2}>Feature toggles</Heading>
                 <Text color="secondary">
-                  Grouped by purpose. Toggling here applies at runtime; use
-                  FEATURE_* environment variables to persist. External
-                  integrations are off by default and need credentials
-                  configured separately — see docs/INTEGRATIONS.md.
+                  Grouped by purpose. Changes here are saved and survive
+                  restart, and the UI updates immediately — disabled
+                  integrations and views disappear. Resolution: saved
+                  setting, then FEATURE_* environment variable, then
+                  default. External integrations are off by default and
+                  need credentials configured separately — see
+                  docs/INTEGRATIONS.md.
                 </Text>
+                <HStack gap={2} wrap="wrap">
+                  <span data-testid="features-reset">
+                    <Button label="Reset toggles to defaults"
+                      variant="secondary" size="sm"
+                      onClick={resetFeatureOverrides} />
+                  </span>
+                </HStack>
               </VStack>
               {features.length === 0 && <Text color="secondary">Loading…</Text>}
               {(featureGroups.length ? featureGroups
@@ -1421,7 +1492,11 @@ export default function App() {
                             item.name in configured
                               ? (configured[item.name]
                                 ? ' · configured' : ' · not configured')
-                              : ''}`}
+                              : ''}${item.source
+                              ? ` · ${{persisted: 'saved', env: 'env',
+                                default: 'default'}[item.source]
+                                || item.source}` : ''}${
+                            item.locked ? ' · locked' : ''}`}
                           description={`${item.description} (${item.env_var})`}
                           value={item.enabled}
                           onChange={(checked) =>

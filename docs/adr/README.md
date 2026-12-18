@@ -24,6 +24,7 @@ New decisions get the next number; superseded ADRs are marked, not deleted.
 | [0017](0017-product-ui-redesign.md) | Product UI redesign: app shell, sidebar views, design tokens | Accepted |
 | [0018](0018-multi-source-inputs-execution.md) | Multi-source inputs (Jira/Azure/Figma) and execution tracking | Accepted |
 | [0019](0019-multi-select-sources-profile.md) | Multi-select sources, single case action row, user profile | Accepted |
+| [0020](0020-toggle-wiring-persistence.md) | Feature toggles wired to UI visibility and persisted | Accepted |
 
 ## Template
 

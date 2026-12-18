@@ -4,11 +4,18 @@ Every integration sits behind a toggle so it can be shipped dark, enabled
 per environment, and switched off instantly without a code change.
 
 Resolution order (highest first):
-1. Runtime override set through ``POST /api/features/{name}`` (in-memory,
-   for local/demo use; resets on restart). Ignored in deployed mode
-   (``QA_AGENT_ENV=production``), where toggles are env-only (ADR-0016).
+1. Persisted override set through ``POST /api/features/{name}`` (stored
+   in the SQLite ``settings`` table, so UI toggle changes survive a
+   restart; ADR-0020). Ignored in deployed mode
+   (``QA_AGENT_ENV=production``), where toggles are env-only (ADR-0016):
+   in production the environment wins and any persisted override saved
+   earlier is not applied (it is still reported, as ``persisted_override``,
+   so operators can see it).
 2. Environment variable ``FEATURE_<NAME>`` (``true``/``false``).
 3. The built-in default below.
+
+``DELETE /api/features/overrides`` clears every persisted override,
+returning all toggles to env/default resolution.
 
 External integrations default to **off**: enabling one is an explicit
 decision, and credentials are still required before it can be used.
@@ -17,7 +24,10 @@ decision, and credentials are still required before it can be used.
 from __future__ import annotations
 
 import os
+import sqlite3
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -125,7 +135,78 @@ FEATURE_GROUPS: list[dict] = [
                     "response hardening for deployed instances."},
 ]
 
-_runtime_overrides: dict[str, bool] = {}
+# Persisted overrides (ADR-0020). Stored in the same SQLite database as
+# app.storage (QA_AGENT_DB_PATH / DATABASE_URL / data/ai_qa_agent.db) in
+# a ``settings`` key/value table, created migration-safely. Values are
+# cached per database path; the cache is refreshed on every write through
+# this module. A database that cannot be read/written never breaks toggle
+# resolution - it just falls back to env/default.
+_persisted_cache: dict[str, bool] | None = None
+_persisted_cache_path: str | None = None
+
+
+def _db_path() -> Path:
+    explicit = os.getenv("QA_AGENT_DB_PATH", "").strip()
+    if explicit:
+        return Path(explicit)
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if database_url:
+        path = database_url
+        for prefix in ("sqlite:////", "sqlite:///", "sqlite://"):
+            if path.startswith(prefix):
+                path = path[len(prefix):]
+                if prefix == "sqlite:////":
+                    path = "/" + path
+                break
+        return Path(path)
+    return Path(__file__).parent.parent / "data" / "ai_qa_agent.db"
+
+
+def _connect() -> sqlite3.Connection:
+    path = _db_path()
+    if str(path) != ":memory:":
+        path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path)
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS settings ("
+        "key TEXT PRIMARY KEY, value TEXT NOT NULL, "
+        "updated_at TEXT NOT NULL DEFAULT '')")
+    return connection
+
+
+def _setting_key(name: str) -> str:
+    return f"feature:{name}"
+
+
+def persisted_overrides() -> dict[str, bool]:
+    """All persisted toggle overrides (name -> enabled), cached per DB."""
+    global _persisted_cache, _persisted_cache_path
+    path = str(_db_path())
+    if _persisted_cache is not None and _persisted_cache_path == path:
+        return dict(_persisted_cache)
+    overrides: dict[str, bool] = {}
+    try:
+        with _connect() as connection:
+            rows = connection.execute(
+                "SELECT key, value FROM settings WHERE key LIKE 'feature:%'"
+            ).fetchall()
+        for key, value in rows:
+            name = key.split(":", 1)[1]
+            parsed = _parse_bool(value)
+            if name in FEATURES and parsed is not None:
+                overrides[name] = parsed
+    except (sqlite3.Error, OSError):
+        overrides = {}
+    _persisted_cache = overrides
+    _persisted_cache_path = path
+    return dict(overrides)
+
+
+def reload_persisted_overrides() -> None:
+    """Drop the in-memory cache (simulates a process restart in tests)."""
+    global _persisted_cache, _persisted_cache_path
+    _persisted_cache = None
+    _persisted_cache_path = None
 
 
 def _parse_bool(value: str) -> bool | None:
@@ -143,31 +224,69 @@ def deployed_mode() -> bool:
         "production", "prod", "deployed")
 
 
+def _env_value(name: str) -> bool | None:
+    env_value = os.getenv(FEATURES[name].env_var)
+    return _parse_bool(env_value) if env_value is not None else None
+
+
+def resolution_source(name: str) -> str:
+    """Where the effective value comes from: persisted | env | default."""
+    if name not in FEATURES:
+        raise ValueError(f"Unknown feature: {name}. Available: {', '.join(sorted(FEATURES))}")
+    if not deployed_mode() and name in persisted_overrides():
+        return "persisted"
+    if _env_value(name) is not None:
+        return "env"
+    return "default"
+
+
 def is_enabled(name: str) -> bool:
     if name not in FEATURES:
         raise ValueError(f"Unknown feature: {name}. Available: {', '.join(sorted(FEATURES))}")
-    if name in _runtime_overrides and not deployed_mode():
-        return _runtime_overrides[name]
-    env_value = os.getenv(FEATURES[name].env_var)
+    overrides = persisted_overrides()
+    if name in overrides and not deployed_mode():
+        return overrides[name]
+    env_value = _env_value(name)
     if env_value is not None:
-        parsed = _parse_bool(env_value)
-        if parsed is not None:
-            return parsed
+        return env_value
     return FEATURES[name].default
 
 
 def set_runtime_override(name: str, enabled: bool) -> bool:
+    """Persist a toggle override (survives restart; ADR-0020).
+
+    The historical name is kept for callers; the override is now durable.
+    In deployed mode it is stored but not applied (env wins) - the API
+    layer refuses the write there with 403.
+    """
     if name not in FEATURES:
         raise ValueError(f"Unknown feature: {name}. Available: {', '.join(sorted(FEATURES))}")
-    _runtime_overrides[name] = enabled
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    with _connect() as connection:
+        connection.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value, "
+            "updated_at = excluded.updated_at",
+            (_setting_key(name), "true" if enabled else "false", now))
+    reload_persisted_overrides()
     return enabled
 
 
-def clear_runtime_overrides() -> None:
-    _runtime_overrides.clear()
+def clear_runtime_overrides() -> int:
+    """Delete every persisted override; returns how many were removed."""
+    try:
+        with _connect() as connection:
+            cursor = connection.execute(
+                "DELETE FROM settings WHERE key LIKE 'feature:%'")
+            removed = cursor.rowcount
+    except (sqlite3.Error, OSError):
+        removed = 0
+    reload_persisted_overrides()
+    return removed
 
 
 def feature_status() -> list[dict]:
+    overrides = persisted_overrides()
     return [
         {
             "name": feature.name,
@@ -177,7 +296,10 @@ def feature_status() -> list[dict]:
             "enabled": is_enabled(feature.name),
             "env_var": feature.env_var,
             "default": feature.default,
-            "runtime_override": _runtime_overrides.get(feature.name),
+            # Backwards-compatible alias of persisted_override.
+            "runtime_override": overrides.get(feature.name),
+            "persisted_override": overrides.get(feature.name),
+            "source": resolution_source(feature.name),
             "locked": deployed_mode(),
         }
         for feature in FEATURES.values()

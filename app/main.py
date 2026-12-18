@@ -19,7 +19,15 @@ from pydantic import BaseModel, Field, field_validator
 from . import analytics, hardening, storage
 from .agent import QAAgent, list_skills
 from .duplicates import DEFAULT_THRESHOLD, find_duplicates
-from .features import FEATURE_GROUPS, deployed_mode, feature_status, is_enabled, set_runtime_override
+from .features import (
+    FEATURE_GROUPS,
+    clear_runtime_overrides,
+    deployed_mode,
+    feature_status,
+    is_enabled,
+    resolution_source,
+    set_runtime_override,
+)
 from .generator import TEST_TYPES, generate
 from .integrations import INTEGRATION_CLIENTS, IntegrationNotConfigured
 from .llm import provider_status, selected_provider_name
@@ -39,7 +47,7 @@ app = FastAPI(
     title="AI QA Agent",
     description="QA agent with reusable skills: turn requirements into reviewed "
                 "test cases, coverage analysis and Playwright automation.",
-    version="1.6.0",
+    version="1.7.0",
 )
 
 
@@ -232,10 +240,28 @@ def generate_test_cases(payload: GenerateRequest) -> dict:
     return _save_run("generate", payload, result.to_dict())
 
 
+# Toggle -> agent skill(s) removed from catalogue/pipeline when off.
+SKILL_TOGGLES = {
+    "openapi": "openapi_testing",
+    "playwright": "playwright_generation",
+    "accessibility": "accessibility_testing",
+    "visual_regression": "visual_regression",
+    "k6": "performance_testing_k6",
+    "analytics": "flaky_analysis",
+}
+
+
 @app.get("/api/agent/skills")
 def agent_skills() -> dict:
-    """Catalogue of QA skills the agent can plan and run."""
-    return {"skills": list_skills()}
+    """Catalogue of QA skills the agent can plan and run.
+
+    Skills behind a disabled feature toggle are omitted, so the UI
+    catalogue matches what a run would actually execute (ADR-0020).
+    """
+    disabled = {skill for toggle, skill in SKILL_TOGGLES.items()
+                if not is_enabled(toggle)}
+    return {"skills": [skill for skill in list_skills()
+                       if skill["name"] not in disabled]}
 
 
 @app.post("/api/agent/run")
@@ -243,16 +269,8 @@ def run_agent(payload: AgentRunRequest) -> dict:
     """Run the QA agent: plan skills, execute them, return trace + artefacts."""
     sources = _validate_input(payload)
     skills = payload.skills
-    if not is_enabled("openapi"):
-        skills = [s for s in (skills or QAAgent().plan(payload.goal))
-                  if s != "openapi_testing"]
-    if not is_enabled("playwright"):
-        # Feature toggle: the Playwright skill is removed from the pipeline.
-        skills = [s for s in (skills or QAAgent().plan(payload.goal))
-                  if s != "playwright_generation"]
-    for toggle, skill_name in (("accessibility", "accessibility_testing"),
-                               ("visual_regression", "visual_regression"),
-                               ("k6", "performance_testing_k6")):
+    # Feature toggles: skills behind a disabled toggle leave the pipeline.
+    for toggle, skill_name in SKILL_TOGGLES.items():
         if not is_enabled(toggle):
             skills = [s for s in (skills or QAAgent().plan(payload.goal))
                       if s != skill_name]
@@ -385,25 +403,46 @@ def audit(limit: int = 100) -> dict:
     return {"entries": hardening.list_audit(limit=limit)}
 
 
-@app.post("/api/features/{name}")
-def toggle_feature(name: str, payload: FeatureToggleRequest) -> dict:
-    """Runtime toggle override (in-memory; use env vars for persistence).
-
-    Locked in deployed mode (QA_AGENT_ENV=production): toggles are
-    controlled by environment variables only there.
-    """
+def _require_toggles_unlocked() -> None:
     if deployed_mode():
         raise HTTPException(
             status_code=403,
             detail="Feature toggles are locked in deployed mode "
                    "(QA_AGENT_ENV=production) and are controlled by "
                    "environment variables only (FEATURE_<NAME>). "
-                   "Change the environment and restart to change a toggle.")
+                   "Persisted overrides are ignored there. Change the "
+                   "environment and restart to change a toggle.")
+
+
+@app.delete("/api/features/overrides")
+def reset_feature_overrides() -> dict:
+    """Clear all persisted toggle overrides (back to env/default).
+
+    Locked in deployed mode, like toggling. The audit middleware
+    records this mutating call when FEATURE_AUDIT_LOG is on.
+    """
+    _require_toggles_unlocked()
+    removed = clear_runtime_overrides()
+    return {"removed": removed, "features": feature_status()}
+
+
+@app.post("/api/features/{name}")
+def toggle_feature(name: str, payload: FeatureToggleRequest) -> dict:
+    """Persist a toggle override in SQLite (survives restart; ADR-0020).
+
+    Resolution: persisted override -> FEATURE_<NAME> env -> default.
+    Locked in deployed mode (QA_AGENT_ENV=production): toggles are
+    controlled by environment variables only there, and any persisted
+    override saved earlier is ignored. The audit middleware records
+    this mutating call when FEATURE_AUDIT_LOG is on.
+    """
+    _require_toggles_unlocked()
     try:
         set_runtime_override(name, payload.enabled)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {"name": name, "enabled": is_enabled(name)}
+    return {"name": name, "enabled": is_enabled(name),
+            "source": resolution_source(name), "persisted": True}
 
 
 @app.get("/api/integrations")

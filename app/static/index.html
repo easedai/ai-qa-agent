@@ -44,7 +44,10 @@
           attached. Credentials stay in environment variables — never
           entered here.</p>
         <p><span id="sourceCount" data-testid="source-count" class="tag">0 attached</span></p>
-        <div class="source-card" data-testid="source-card-jira">
+        <p class="hint" id="sourceNoneHint" data-testid="source-none-hint" hidden>
+          Enable integrations in Settings to fetch from Jira, Azure
+          DevOps or Figma. Until then, use the manual requirement below.</p>
+        <div class="source-card" data-testid="source-card-jira" hidden>
           <label class="source-toggle" data-testid="source-toggle-jira">
             <input type="checkbox" data-source-enable="jira" />
             <strong>Jira</strong> <span class="tag" data-source-attached="jira" hidden>Selected</span>
@@ -60,7 +63,7 @@
             <div data-testid="source-preview-jira" data-source-preview="jira" hidden></div>
           </div>
         </div>
-        <div class="source-card" data-testid="source-card-azure_devops">
+        <div class="source-card" data-testid="source-card-azure_devops" hidden>
           <label class="source-toggle" data-testid="source-toggle-azure_devops">
             <input type="checkbox" data-source-enable="azure_devops" />
             <strong>Azure DevOps</strong> <span class="tag" data-source-attached="azure_devops" hidden>Selected</span>
@@ -76,7 +79,7 @@
             <div data-testid="source-preview-azure_devops" data-source-preview="azure_devops" hidden></div>
           </div>
         </div>
-        <div class="source-card" data-testid="source-card-figma">
+        <div class="source-card" data-testid="source-card-figma" hidden>
           <label class="source-toggle" data-testid="source-toggle-figma">
             <input type="checkbox" data-source-enable="figma" />
             <strong>Figma</strong> <span class="tag" data-source-attached="figma" hidden>Selected</span>
@@ -136,9 +139,9 @@
           <button data-export="csv" type="button">Export CSV</button>
           <button data-export="markdown" type="button">Export Markdown</button>
           <button data-export="json" type="button">Export JSON</button>
-          <button data-push="testrail" type="button">Push to TestRail</button>
-          <button data-push="zephyr" type="button">Push to Zephyr</button>
-          <button data-push="xray" type="button">Push to Xray</button>
+          <button data-push="testrail" data-testid="push-testrail" type="button" hidden>Push to TestRail</button>
+          <button data-push="zephyr" data-testid="push-zephyr" type="button" hidden>Push to Zephyr</button>
+          <button data-push="xray" data-testid="push-xray" type="button" hidden>Push to Xray</button>
           <button id="duplicatesBtn" type="button">Check duplicates</button>
         </div>
       </div>
@@ -253,10 +256,16 @@
       <fieldset data-testid="features-panel">
         <legend>Feature toggles</legend>
         <div id="features" class="features">Loading…</div>
-        <p class="hint">External integrations are off by default. Toggling here
-          applies at runtime; use <code>FEATURE_*</code> environment variables
-          to persist. Credentials are configured separately — see
-          <code>docs/INTEGRATIONS.md</code>.</p>
+        <p class="hint">External integrations are off by default. Changes
+          here are saved and survive restart, and the UI updates
+          immediately — disabled integrations and views disappear.
+          Resolution: saved setting, then <code>FEATURE_*</code>
+          environment variable, then default. Credentials are configured
+          separately — see <code>docs/INTEGRATIONS.md</code>.</p>
+        <div class="actions">
+          <button id="featuresReset" data-testid="features-reset"
+            type="button">Reset toggles to defaults</button>
+        </div>
       </fieldset>
 </section>
 

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Living document |
-| Version | 1.6.0 |
+| Version | 1.7.0 |
 | Last updated | 2026-12-18 |
 | Related | [Architecture](ARCHITECTURE.md) · [Agent & skills](AGENT.md) · [Integrations](INTEGRATIONS.md) · [ADRs](adr/README.md) |
 
@@ -222,3 +222,19 @@ persists a single-user profile in SQLite (`GET/PUT /api/profile`,
 `FEATURE_PROFILE` in Core); the profile name defaults reviewer and
 executed-by, and timestamps render in the profile timezone. The top
 bar shows avatar initials + name.
+
+## Toggle wiring & persistence (ADR-0020, v1.7.0)
+
+UI visibility is wired to feature toggles in both frontends: Jira/
+Azure DevOps/Figma source cards, OpenAPI/Analytics/History/Profile
+views and TestRail/Zephyr/Xray push buttons render only when their
+toggle is on (with an "enable in Settings" hint when no source
+integration is on, and fallback to Generate if the current view is
+disabled). Settings always lists all toggles. Toggle changes are
+persisted in the SQLite `settings` table and survive restart;
+resolution is persisted override → `FEATURE_*` env → default, with
+`source` reported per feature. Production
+(`QA_AGENT_ENV=production`) remains env-only: persisted overrides
+are ignored there and toggling/resetting returns 403.
+`DELETE /api/features/overrides` resets to env/default. Toggling
+updates the UI live without reload.
