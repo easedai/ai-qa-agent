@@ -96,6 +96,10 @@ FEATURES: dict[str, Feature] = {
         Feature("security_headers", "Security headers",
                 "X-Content-Type-Options, X-Frame-Options and "
                 "Referrer-Policy response headers.", True, "platform_security"),
+        Feature("profile", "User profile",
+                "Local user profile (name, role, designation, timezone) "
+                "used for reviewer/executed-by defaults and timestamp "
+                "display. Single-user, stored in SQLite.", True, "core"),
         Feature("astryx_frontend", "Astryx frontend",
                 "Serve the React + Astryx design-system frontend "
                 "(frontend/dist) instead of the vanilla frontend.", True, "core"),

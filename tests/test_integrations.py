@@ -64,7 +64,7 @@ def test_features_and_integrations_endpoints():
         "playwright", "github_actions", "jira", "azure_devops", "slack", "figma",
         "testrail", "zephyr", "xray",
         "llm_openai", "llm_anthropic", "llm_azure_foundry", "llm_bedrock", "llm_github_models",
-        "persistence", "openapi", "analytics", "accessibility",
+        "persistence", "profile", "openapi", "analytics", "accessibility",
         "visual_regression", "k6", "auth", "rate_limit", "audit_log",
         "metrics", "security_headers", "astryx_frontend"}
 
@@ -82,7 +82,8 @@ def test_features_and_integrations_endpoints():
     assert by_group["integrations"] == {
         "jira", "azure_devops", "slack", "figma", "testrail", "zephyr", "xray"}
     assert by_group["core"] == {
-        "playwright", "github_actions", "persistence", "astryx_frontend"}
+        "playwright", "github_actions", "persistence", "profile",
+        "astryx_frontend"}
 
     toggled = client.post("/api/features/slack", json={"enabled": True})
     assert toggled.json() == {"name": "slack", "enabled": True}

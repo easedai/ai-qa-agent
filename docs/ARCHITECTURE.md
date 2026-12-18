@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Living document |
-| Version | 1.5.0 |
+| Version | 1.6.0 |
 | Last updated | 2026-12-18 |
 | Related | [Design](DESIGN.md) · [Agent & skills](AGENT.md) · [Integrations](INTEGRATIONS.md) · [ADRs](adr/README.md) |
 
@@ -214,3 +214,16 @@ blocks and derives per-case traceability. Cases carry execution fields
 shown with summary stats/filter in both UIs, and included in CSV/
 Markdown/JSON exports and test-management push. Phase 2: create-bug,
 CSV re-import, linked items/attachments, Figma thumbnails, re-sync.
+
+## Multi-select sources, action row & user profile (ADR-0019, v1.6.0)
+
+The Generate source panel is now multi-select: Jira, Azure DevOps and
+Figma cards can be ticked simultaneously (selected styling, attached
+count badge, removable chips), each with its own input/fetch/preview,
+alongside the always-included manual requirement. Per case, Approve,
+Reject and Save execution sit in one action row. A Profile view
+(name, role, designation, timezone, optional email, avatar initials)
+persists a single-user profile in SQLite (`GET/PUT /api/profile`,
+`FEATURE_PROFILE` in Core); the profile name defaults reviewer and
+executed-by, and timestamps render in the profile timezone. The top
+bar shows avatar initials + name.

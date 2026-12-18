@@ -14,7 +14,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import analytics, hardening, storage
 from .agent import QAAgent, list_skills
@@ -39,7 +39,7 @@ app = FastAPI(
     title="AI QA Agent",
     description="QA agent with reusable skills: turn requirements into reviewed "
                 "test cases, coverage analysis and Playwright automation.",
-    version="1.5.0",
+    version="1.6.0",
 )
 
 
@@ -552,6 +552,74 @@ def xray_push(payload: PushCasesRequest) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# User profile (single-user; FEATURE_PROFILE, ADR-0019)
+# ---------------------------------------------------------------------------
+
+class ProfileRequest(BaseModel):
+    name: str = Field(default="", max_length=120)
+    role: str = Field(default="QA Engineer", max_length=60)
+    designation: str = Field(default="", max_length=120)
+    timezone: str = Field(default="UTC", max_length=64)
+    email: str = Field(default="", max_length=254)
+
+    @field_validator("name", "designation", "email", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("role")
+    @classmethod
+    def _valid_role(cls, value: str) -> str:
+        if value not in storage.PROFILE_ROLES:
+            raise ValueError(
+                "Role must be one of: " + ", ".join(storage.PROFILE_ROLES))
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def _valid_timezone(cls, value: str) -> str:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError, KeyError) as exc:
+            raise ValueError(
+                f"Unknown IANA timezone: {value!r} "
+                "(e.g. Asia/Kolkata, Europe/London, UTC).") from exc
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def _valid_email(cls, value: str) -> str:
+        if value and ("@" not in value or "." not in value.split("@")[-1]
+                      or " " in value):
+            raise ValueError("Email must look like name@example.com.")
+        return value
+
+
+def _require_profile() -> None:
+    if not is_enabled("profile"):
+        raise HTTPException(
+            status_code=403,
+            detail="User profile is disabled. Enable it with "
+                   "FEATURE_PROFILE=true or POST /api/features/profile.")
+
+
+@app.get("/api/profile")
+def get_profile() -> dict:
+    """Local user profile (defaults until first saved)."""
+    _require_profile()
+    return storage.get_profile()
+
+
+@app.put("/api/profile")
+def put_profile(payload: ProfileRequest) -> dict:
+    """Create/replace the single local user profile."""
+    _require_profile()
+    return storage.save_profile(payload.model_dump())
+
+
+# ---------------------------------------------------------------------------
 # Persistence: projects, run history, edit/approve workflow
 # ---------------------------------------------------------------------------
 
@@ -631,9 +699,19 @@ def patch_case(case_id: int, payload: CasePatchRequest) -> dict:
     Every patch bumps the case version.
     """
     _require_persistence()
+    fields = payload.model_dump(exclude_unset=True)
+    if is_enabled("profile"):
+        # Reviewer / executed-by default to the profile name (ADR-0019).
+        profile_name = storage.get_profile()["name"]
+        if profile_name:
+            if "status" in fields and not fields.get("reviewer"):
+                fields["reviewer"] = profile_name
+            if ("execution_status" in fields
+                    and fields["execution_status"] != "not_run"
+                    and not fields.get("executed_by")):
+                fields["executed_by"] = profile_name
     try:
-        case = storage.update_case(
-            case_id, payload.model_dump(exclude_unset=True))
+        case = storage.update_case(case_id, fields)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if case is None:

@@ -69,3 +69,20 @@ pre { overflow:auto; white-space:pre-wrap; }
   .content { padding:20px; }
   .filters { grid-template-columns:1fr; }
 }
+/* Multi-select sources, one case action row, profile (ADR-0019). */
+.topbar { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; align-items:flex-start; }
+.profile-chip { display:inline-flex; gap:8px; align-items:center; font-weight:600; }
+.avatar { width:32px; height:32px; border-radius:50%; display:inline-grid; place-items:center;
+  background:var(--accent); color:var(--accent-ink); font-weight:700; font-size:13px; flex:none; }
+.avatar-lg { width:56px; height:56px; font-size:20px; }
+.source-card { border:1px solid var(--border); border-radius:var(--radius);
+  padding:14px 16px; margin:12px 0; }
+.source-card:has([data-source-enable]:checked) { border-color:var(--accent);
+  box-shadow:0 0 0 1px var(--accent); }
+.source-toggle { display:flex; gap:10px; align-items:center; margin:0; cursor:pointer; }
+.source-toggle input { width:auto; margin:0; }
+.tag { border:1px solid var(--border); border-radius:999px; padding:2px 10px; font-size:13px; }
+.case-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+.profile-head { display:flex; gap:16px; align-items:center; margin-bottom:16px; }
+.profile-head p { margin:2px 0 0; }
+.profile-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:0 16px; }

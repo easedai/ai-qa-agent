@@ -17,6 +17,7 @@
       <button type="button" data-nav="openapi">OpenAPI</button>
       <button type="button" data-nav="analytics">Analytics</button>
       <button type="button" data-nav="history">History</button>
+      <button type="button" data-nav="profile">Profile</button>
       <button type="button" data-nav="settings">Settings</button>
     </nav>
     <span id="engineBadge" class="badge">Checking engine…</span>
@@ -27,32 +28,71 @@
       <h1>AI QA Agent</h1>
       <p>Turn a requirement into reviewed test cases, coverage analysis and Playwright automation.</p>
     </div>
+    <span id="profileChip" data-testid="profile-chip" class="profile-chip" hidden>
+      <span id="profileInitials" class="avatar" aria-hidden="true">?</span>
+      <span id="profileName"></span>
+    </span>
   </header>
 
   <main class="layout" data-view="generate">
     <section class="panel" aria-labelledby="inputHeading">
       <fieldset data-testid="source-panel">
-        <legend>Sources</legend>
-        <p class="hint">Fetch a Jira issue, Azure DevOps work item or Figma
-          design and combine it with the manual requirement. Credentials stay
-          in environment variables — never entered here.</p>
-        <div class="actions" role="tablist" aria-label="Source type">
-          <button type="button" data-source-tab="manual" class="primary">Manual</button>
-          <button type="button" data-source-tab="jira">Jira</button>
-          <button type="button" data-source-tab="azure_devops">Azure DevOps</button>
-          <button type="button" data-source-tab="figma">Figma</button>
-        </div>
-        <div id="sourceFetch" hidden>
-          <label><span id="sourceInputLabel">Identifier</span>
-            <input id="sourceInput" type="text" />
+        <legend>Sources (select any combination)</legend>
+        <p class="hint">Tick Jira, Azure DevOps and/or Figma — several can
+          be active at once, alongside the manual requirement below. Fetch
+          each one and attach it as context; generation combines everything
+          attached. Credentials stay in environment variables — never
+          entered here.</p>
+        <p><span id="sourceCount" data-testid="source-count" class="tag">0 attached</span></p>
+        <div class="source-card" data-testid="source-card-jira">
+          <label class="source-toggle" data-testid="source-toggle-jira">
+            <input type="checkbox" data-source-enable="jira" />
+            <strong>Jira</strong> <span class="tag" data-source-attached="jira" hidden>Selected</span>
           </label>
-          <p id="sourceState" class="hint"></p>
-          <div class="actions">
-            <button id="sourceFetchBtn" type="button">Fetch</button>
+          <p class="hint">Story, description and acceptance criteria.</p>
+          <div data-source-body="jira" hidden>
+            <label>Jira issue key
+              <input type="text" data-testid="source-jira-key" data-source-input="jira" placeholder="e.g. PROJ-123" />
+            </label>
+            <p class="hint" data-source-state="jira"></p>
+            <div class="actions"><button type="button" data-testid="source-fetch-jira" data-source-fetch="jira">Fetch Jira</button></div>
+            <p class="status" role="alert" data-source-error="jira"></p>
+            <div data-testid="source-preview-jira" data-source-preview="jira" hidden></div>
           </div>
         </div>
-        <p id="sourceError" class="status" role="alert"></p>
-        <div id="sourcePreview" data-testid="source-preview" hidden></div>
+        <div class="source-card" data-testid="source-card-azure_devops">
+          <label class="source-toggle" data-testid="source-toggle-azure_devops">
+            <input type="checkbox" data-source-enable="azure_devops" />
+            <strong>Azure DevOps</strong> <span class="tag" data-source-attached="azure_devops" hidden>Selected</span>
+          </label>
+          <p class="hint">Work item, description and acceptance criteria.</p>
+          <div data-source-body="azure_devops" hidden>
+            <label>Azure DevOps work item ID
+              <input type="text" data-testid="source-azure-id" data-source-input="azure_devops" placeholder="e.g. 12345" />
+            </label>
+            <p class="hint" data-source-state="azure_devops"></p>
+            <div class="actions"><button type="button" data-testid="source-fetch-azure_devops" data-source-fetch="azure_devops">Fetch Azure DevOps</button></div>
+            <p class="status" role="alert" data-source-error="azure_devops"></p>
+            <div data-testid="source-preview-azure_devops" data-source-preview="azure_devops" hidden></div>
+          </div>
+        </div>
+        <div class="source-card" data-testid="source-card-figma">
+          <label class="source-toggle" data-testid="source-toggle-figma">
+            <input type="checkbox" data-source-enable="figma" />
+            <strong>Figma</strong> <span class="tag" data-source-attached="figma" hidden>Selected</span>
+          </label>
+          <p class="hint">Frames and design text for UI test cases.</p>
+          <div data-source-body="figma" hidden>
+            <label>Figma file key or URL
+              <input type="text" data-testid="source-figma-key" data-source-input="figma" placeholder="File key or https://www.figma.com/design/…" />
+            </label>
+            <p class="hint" data-source-state="figma"></p>
+            <div class="actions"><button type="button" data-testid="source-fetch-figma" data-source-fetch="figma">Fetch Figma</button></div>
+            <p class="status" role="alert" data-source-error="figma"></p>
+            <div data-testid="source-preview-figma" data-source-preview="figma" hidden></div>
+          </div>
+        </div>
+        <p class="hint" id="sourceSelectionNote">No source types selected — manual requirement only. Manual input below is always included.</p>
         <div id="sourceChips" class="actions"></div>
       </fieldset>
       <h2 id="inputHeading">Requirement</h2>
@@ -167,6 +207,43 @@
         <p class="hint">Runs auto-save to SQLite when persistence is on
           (<code>FEATURE_PERSISTENCE</code>). Click a run to reload its cases.</p>
       </fieldset>
+</section>
+  <section class="panel view" data-view="profile" hidden><h2>Profile</h2>
+    <div data-testid="profile-panel">
+      <div class="profile-head">
+        <span id="profileAvatar" class="avatar avatar-lg" aria-hidden="true">?</span>
+        <div><strong id="profileHeading">Your profile</strong>
+          <p class="hint" id="profileSubheading">QA Engineer</p></div>
+      </div>
+      <p class="hint" id="profileOff" hidden>Profile is off. Enable it in Settings (<code>FEATURE_PROFILE</code>).</p>
+      <div class="profile-grid">
+        <label>Name
+          <input id="profileNameInput" data-testid="profile-name" type="text" placeholder="e.g. Md Moeen" />
+        </label>
+        <label>Role
+          <select id="profileRole" data-testid="profile-role">
+            <option>QA Engineer</option><option>QA Lead</option><option>SDET</option>
+            <option>Manager</option><option>Developer</option><option>Other</option>
+          </select>
+        </label>
+        <label>Designation / title
+          <input id="profileDesignation" data-testid="profile-designation" type="text" placeholder="e.g. Senior QA Architect" />
+        </label>
+        <label>Timezone
+          <select id="profileTimezone" data-testid="profile-timezone"></select>
+        </label>
+        <label>Email (optional)
+          <input id="profileEmail" data-testid="profile-email" type="email" placeholder="name@example.com" />
+        </label>
+      </div>
+      <div class="actions">
+        <button id="profileSave" data-testid="profile-save" class="primary" type="button">Save profile</button>
+        <span class="hint" id="profileSavedAt"></span>
+      </div>
+      <p class="hint">Your name defaults the reviewer and executed-by fields;
+        timestamps are shown in your timezone. Stored locally in SQLite
+        (single-user profile, <code>FEATURE_PROFILE</code>).</p>
+    </div>
 </section>
   <section class="panel view" data-view="settings" hidden><h2>Settings</h2>
     <label>API key (only if auth is on)

@@ -4,8 +4,31 @@ const $ = (id) => document.getElementById(id);
 const ALL_TYPES = ["functional", "negative", "boundary", "ui", "api", "security", "performance", "accessibility"];
 let current = { feature: "", test_cases: [] };
 let attachedSources = [];
-let sourcePreview = null;
-let sourceTab = "manual";
+let sourcePreviews = {};
+let profile = null;
+const TIMEZONES = ["UTC", "Asia/Kolkata", "Asia/Dubai", "Asia/Singapore",
+  "Asia/Tokyo", "Australia/Sydney", "Europe/London", "Europe/Berlin",
+  "Africa/Cairo", "America/New_York", "America/Chicago",
+  "America/Denver", "America/Los_Angeles", "America/Sao_Paulo",
+  "Pacific/Auckland"];
+
+function browserTimezone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch { return "UTC"; }
+}
+
+function formatInTimezone(iso) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      timeZone: profile?.timezone || "UTC", dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date);
+  } catch { return iso; }
+}
 let featureStates = {};
 let configuredStates = {};
 const EXECUTION_LABELS = {not_run: "Not Run", pass: "Pass", fail: "Fail",
@@ -185,18 +208,17 @@ function render() {
             value="${escapeHtml(tc.bug_id || "")}"
             placeholder="e.g. PROJ-999 or 12345" />
         </label>
-        <div class="actions">
+        <div class="case-actions" data-testid="case-actions-${escapeHtml(tc.id)}">
+          ${current.run_id && tc.db_id ? `
+          <button class="primary" data-review="approved" data-case="${tc.db_id}" type="button">Approve</button>
+          <button data-review="rejected" data-case="${tc.db_id}" type="button">Reject</button>` : ""}
           <button data-save-execution="${tc.db_id || tc.id}" type="button">Save execution</button>
           ${tc.bug_id && tc.bug_url
             ? `<a href="${escapeHtml(tc.bug_url)}" target="_blank" rel="noreferrer">${escapeHtml(tc.bug_id)}</a>`
             : tc.bug_id ? `<span>Bug: ${escapeHtml(tc.bug_id)}</span>` : ""}
-          ${tc.executed_by ? `<span class="hint">Executed by ${escapeHtml(tc.executed_by)}${tc.executed_at ? ` · ${escapeHtml(tc.executed_at)}` : ""}</span>` : ""}
+          ${tc.executed_by ? `<span class="hint">Executed by ${escapeHtml(tc.executed_by)}${tc.executed_at ? ` · ${escapeHtml(formatInTimezone(tc.executed_at))}` : ""}</span>` : ""}
         </div>
       </fieldset>
-      ${current.run_id && tc.db_id ? `<div class="actions">
-        <button data-review="approved" data-case="${tc.db_id}" type="button">Approve</button>
-        <button data-review="rejected" data-case="${tc.db_id}" type="button">Reject</button>
-      </div>` : ""}
     </article>`).join("")
     : "<p>No test cases match the current filters.</p>";
 
@@ -423,7 +445,7 @@ async function loadHistory() {
     $("history").innerHTML = data.runs.length ? data.runs.map((run) => `
       <button data-run="${run.id}" type="button">
         #${run.id} ${escapeHtml(run.feature)} · ${escapeHtml(run.kind)} ·
-        ${run.case_count} cases · ${escapeHtml(run.created_at)}
+        ${run.case_count} cases · ${escapeHtml(formatInTimezone(run.created_at))}
       </button>`).join("")
       : "No saved runs yet — generate test cases to create one.";
     document.querySelectorAll("[data-run]").forEach((button) => {
@@ -547,10 +569,18 @@ async function saveExecution(caseKey) {
 }
 
 function renderSourceChips() {
-  $("sourceChips").innerHTML = attachedSources.map((source, index) => `
-    <button type="button" data-testid="source-chip-${escapeHtml(source.type)}"
+  $("sourceCount").textContent = `${attachedSources.length} attached`;
+  document.querySelectorAll("[data-source-attached]").forEach((badge) => {
+    badge.hidden = !attachedSources.some(
+      (source) => source.type === badge.dataset.sourceAttached);
+  });
+  $("sourceChips").innerHTML = attachedSources.length
+    ? `<strong>Attached sources (${attachedSources.length}) — all will be used:</strong> `
+      + attachedSources.map((source, index) => `
+    <button type="button" class="primary" data-testid="source-chip-${escapeHtml(source.type)}"
       data-remove-source="${index}">${escapeHtml(source.type)}:
-      ${escapeHtml(source.id)} ×</button>`).join("");
+      ${escapeHtml(source.id)} ×</button>`).join("")
+    : "";
   document.querySelectorAll("[data-remove-source]").forEach((button) => {
     button.addEventListener("click", () => {
       attachedSources.splice(Number(button.dataset.removeSource), 1);
@@ -560,35 +590,36 @@ function renderSourceChips() {
 }
 
 function renderSourceState() {
-  const labels = {jira: ["Jira issue key", "e.g. PROJ-123", "source-jira-key"],
-    azure_devops: ["Azure DevOps work item ID", "e.g. 12345", "source-azure-id"],
-    figma: ["Figma file key or URL",
-      "File key or https://www.figma.com/design/…", "source-figma-key"]};
-  document.querySelectorAll("[data-source-tab]").forEach((button) => {
-    button.classList.toggle("primary", button.dataset.sourceTab === sourceTab);
+  let selected = 0;
+  document.querySelectorAll("[data-source-enable]").forEach((checkbox) => {
+    const type = checkbox.dataset.sourceEnable;
+    document.querySelector(`[data-source-body="${type}"]`).hidden =
+      !checkbox.checked;
+    if (checkbox.checked) selected += 1;
+    document.querySelector(`[data-source-state="${type}"]`).textContent =
+      !featureStates[type]
+        ? `This integration is off. Enable it in Settings (FEATURE_${type.toUpperCase()}).`
+        : !configuredStates[type]
+          ? "Enabled but not configured — set its environment variables "
+            + "(see docs/INTEGRATIONS.md), then fetch."
+          : "";
   });
-  $("sourceFetch").hidden = sourceTab === "manual";
-  if (sourceTab === "manual") return;
-  const [label, placeholder, testId] = labels[sourceTab];
-  $("sourceInputLabel").textContent = label;
-  $("sourceInput").placeholder = placeholder;
-  $("sourceInput").dataset.testid = testId;
-  $("sourceFetchBtn").dataset.testid = `source-fetch-${sourceTab}`;
-  $("sourceState").textContent = !featureStates[sourceTab]
-    ? `This integration is off. Enable it in Settings (FEATURE_${sourceTab.toUpperCase()}).`
-    : !configuredStates[sourceTab]
-      ? "Enabled but not configured — set its environment variables "
-        + "(see docs/INTEGRATIONS.md), then fetch."
-      : "";
+  $("sourceSelectionNote").textContent = selected
+    ? `${selected} source type(s) selected. Manual input below is always included.`
+    : "No source types selected — manual requirement only. "
+      + "Manual input below is always included.";
 }
 
-async function fetchSource() {
-  const value = $("sourceInput").value.trim();
-  $("sourceError").textContent = "";
-  $("sourcePreview").hidden = true;
-  sourcePreview = null;
+async function fetchSource(type) {
+  const value = document.querySelector(
+    `[data-source-input="${type}"]`).value.trim();
+  const errorEl = document.querySelector(`[data-source-error="${type}"]`);
+  const previewEl = document.querySelector(`[data-source-preview="${type}"]`);
+  errorEl.textContent = "";
+  previewEl.hidden = true;
+  delete sourcePreviews[type];
   if (!value) {
-    $("sourceError").textContent = "Enter an identifier to fetch first.";
+    errorEl.textContent = "Enter an identifier to fetch first.";
     return;
   }
   const routes = {
@@ -597,12 +628,12 @@ async function fetchSource() {
       {work_item_id: Number(value)}],
     figma: ["/api/integrations/figma/file", {file_key: value}],
   };
-  if (sourceTab === "azure_devops" && !Number.isInteger(Number(value))) {
-    $("sourceError").textContent = "Azure DevOps work item ID must be a number.";
+  if (type === "azure_devops" && !Number.isInteger(Number(value))) {
+    errorEl.textContent = "Azure DevOps work item ID must be a number.";
     return;
   }
   try {
-    const [url, body] = routes[sourceTab];
+    const [url, body] = routes[type];
     const response = await apiFetch(url, {
       method: "POST",
       headers: {"Content-Type": "application/json"},
@@ -612,51 +643,136 @@ async function fetchSource() {
     if (!response.ok) {
       throw new Error(data.detail || `Fetch failed (${response.status})`);
     }
-    sourcePreview = {
-      type: sourceTab, id: String(data.id || value),
+    const preview = {
+      type, id: String(data.id || value),
       title: data.title || data.feature || data.name || "",
       requirement: data.requirement || "",
       acceptance_criteria: data.acceptance_criteria || "",
       context: data.context || "", frames: data.frames || [],
       texts: data.texts || [], url: data.url || "",
     };
-    $("sourcePreview").innerHTML = `
-      <h3>${escapeHtml(sourcePreview.title || sourcePreview.id)}</h3>
-      <p class="hint">${escapeHtml(sourcePreview.type)} ·
-        ${escapeHtml(sourcePreview.id)}${sourcePreview.url
-          ? ` · ${escapeHtml(sourcePreview.url)}` : ""}</p>
-      ${sourcePreview.requirement
-        ? `<p>${escapeHtml(sourcePreview.requirement.slice(0, 600))}</p>` : ""}
-      ${sourcePreview.acceptance_criteria
-        ? `<p><strong>Acceptance criteria</strong><br />${escapeHtml(sourcePreview.acceptance_criteria)}</p>` : ""}
-      ${sourcePreview.frames.length
-        ? `<p class="hint">Frames: ${escapeHtml(sourcePreview.frames.join(", "))}</p>` : ""}
-      ${sourcePreview.texts.length
-        ? `<p class="hint">Design text: ${escapeHtml(sourcePreview.texts.slice(0, 20).join(" | "))}</p>` : ""}
+    sourcePreviews[type] = preview;
+    previewEl.innerHTML = `
+      <span data-testid="source-preview"></span>
+      <h3>${escapeHtml(preview.title || preview.id)}</h3>
+      <p class="hint">${escapeHtml(preview.type)} ·
+        ${escapeHtml(preview.id)}${preview.url
+          ? ` · ${escapeHtml(preview.url)}` : ""}</p>
+      ${preview.requirement
+        ? `<p>${escapeHtml(preview.requirement.slice(0, 600))}</p>` : ""}
+      ${preview.acceptance_criteria
+        ? `<p><strong>Acceptance criteria</strong><br />${escapeHtml(preview.acceptance_criteria)}</p>` : ""}
+      ${preview.frames.length
+        ? `<p class="hint">Frames: ${escapeHtml(preview.frames.join(", "))}</p>` : ""}
+      ${preview.texts.length
+        ? `<p class="hint">Design text: ${escapeHtml(preview.texts.slice(0, 20).join(" | "))}</p>` : ""}
       <div class="actions">
-        <button id="sourceUseBtn" type="button">Use as requirement</button>
-        <button id="sourceAddBtn" type="button">Add as context</button>
+        <button type="button" data-source-use="${type}">Use as requirement</button>
+        <button type="button" data-source-add="${type}">Add as context</button>
       </div>`;
-    $("sourcePreview").hidden = false;
-    $("sourceUseBtn").addEventListener("click", () => {
-      if (sourcePreview.title) $("feature").value = sourcePreview.title.slice(0, 120);
-      $("requirement").value = sourcePreview.requirement || sourcePreview.context;
-      if (sourcePreview.acceptance_criteria) {
-        $("criteria").value = sourcePreview.acceptance_criteria;
+    previewEl.hidden = false;
+    previewEl.querySelector("[data-source-use]").addEventListener("click", () => {
+      if (preview.title) $("feature").value = preview.title.slice(0, 120);
+      $("requirement").value = preview.requirement || preview.context;
+      if (preview.acceptance_criteria) {
+        $("criteria").value = preview.acceptance_criteria;
       }
       $("status").textContent =
-        `Loaded ${sourcePreview.type} ${sourcePreview.id} into the form.`;
+        `Loaded ${preview.type} ${preview.id} into the form.`;
     });
-    $("sourceAddBtn").addEventListener("click", () => {
+    previewEl.querySelector("[data-source-add]").addEventListener("click", () => {
       attachedSources = attachedSources.filter((item) =>
-        !(item.type === sourcePreview.type && item.id === sourcePreview.id));
-      attachedSources.push(sourcePreview);
+        !(item.type === preview.type && item.id === preview.id));
+      attachedSources.push(preview);
       renderSourceChips();
       $("status").textContent =
-        `Attached ${sourcePreview.type} ${sourcePreview.id} as context.`;
+        `Attached ${preview.type} ${preview.id} as context. `
+        + "Attach more sources or generate.";
     });
   } catch (error) {
-    $("sourceError").textContent = error.message;
+    errorEl.textContent = error.message;
+  }
+}
+
+function renderProfile() {
+  const name = $("profileNameInput").value.trim() || profile?.name || "";
+  $("profileAvatar").textContent = profile?.initials && name === profile.name
+    ? profile.initials
+    : (name ? name.split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase() : "?");
+  $("profileHeading").textContent = name || "Your profile";
+  $("profileSubheading").textContent =
+    [$("profileDesignation").value.trim(), $("profileRole").value]
+      .filter(Boolean).join(" · ")
+    + ($("profileTimezone").value ? ` · ${$("profileTimezone").value}` : "");
+  $("profileChip").hidden = !profile?.name;
+  if (profile?.name) {
+    $("profileInitials").textContent = profile.initials || "?";
+    $("profileName").textContent = profile.name;
+  }
+  $("profileSavedAt").textContent = profile?.updated_at
+    ? `Last saved ${formatInTimezone(profile.updated_at)}` : "";
+}
+
+async function loadProfile() {
+  const zones = [...new Set([browserTimezone(), ...TIMEZONES])];
+  $("profileTimezone").innerHTML = zones.map(
+    (tz) => `<option value="${escapeHtml(tz)}">${escapeHtml(tz)}</option>`).join("");
+  $("profileTimezone").value = browserTimezone();
+  try {
+    const response = await apiFetch("/api/profile");
+    if (!response.ok) throw new Error("profile off");
+    profile = await response.json();
+    $("profileOff").hidden = true;
+    $("profileNameInput").value = profile.name || "";
+    $("profileRole").value = profile.role || "QA Engineer";
+    $("profileDesignation").value = profile.designation || "";
+    if (profile.name && profile.timezone) {
+      if (!zones.includes(profile.timezone)) {
+        $("profileTimezone").insertAdjacentHTML("afterbegin",
+          `<option value="${escapeHtml(profile.timezone)}">${escapeHtml(profile.timezone)}</option>`);
+      }
+      $("profileTimezone").value = profile.timezone;
+    }
+    $("profileEmail").value = profile.email || "";
+    if (profile.name && !$("reviewer").value.trim()) {
+      $("reviewer").value = profile.name;
+    }
+  } catch {
+    profile = null;
+    $("profileOff").hidden = false;
+  }
+  renderProfile();
+}
+
+async function saveProfile() {
+  try {
+    const response = await apiFetch("/api/profile", {
+      method: "PUT",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        name: $("profileNameInput").value.trim(),
+        role: $("profileRole").value,
+        designation: $("profileDesignation").value.trim(),
+        timezone: $("profileTimezone").value,
+        email: $("profileEmail").value.trim(),
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = Array.isArray(data.detail)
+        ? data.detail.map((item) => item.msg).join("; ") : data.detail;
+      throw new Error(detail || `Request failed (${response.status})`);
+    }
+    profile = data;
+    if (profile.name && !$("reviewer").value.trim()) {
+      $("reviewer").value = profile.name;
+    }
+    renderProfile();
+    render();
+    $("status").textContent =
+      `Profile saved for ${profile.name || "you"} (${profile.timezone}).`;
+  } catch (error) {
+    $("status").textContent = `Profile save failed: ${error.message}`;
   }
 }
 
@@ -747,14 +863,17 @@ document.querySelectorAll("[data-export]").forEach((button) =>
 document.querySelectorAll("[data-push]").forEach((button) =>
   button.addEventListener("click", () => pushCases(button.dataset.push)));
 $("duplicatesBtn").addEventListener("click", checkDuplicates);
-document.querySelectorAll("[data-source-tab]").forEach((button) => {
-  button.addEventListener("click", () => {
-    sourceTab = button.dataset.sourceTab;
-    $("sourceError").textContent = "";
-    renderSourceState();
-  });
+document.querySelectorAll("[data-source-enable]").forEach((checkbox) => {
+  checkbox.addEventListener("change", renderSourceState);
 });
-$("sourceFetchBtn").addEventListener("click", fetchSource);
+document.querySelectorAll("[data-source-fetch]").forEach((button) => {
+  button.addEventListener("click", () => fetchSource(button.dataset.sourceFetch));
+});
+$("profileSave").addEventListener("click", saveProfile);
+["profileNameInput", "profileRole", "profileDesignation", "profileTimezone"]
+  .forEach((id) => $(id).addEventListener("input", renderProfile));
+loadProfile();
+renderSourceChips();
 ["search", "typeFilter", "priorityFilter", "executionFilter"].forEach((id) =>
   $(id).addEventListener("input", render));
 

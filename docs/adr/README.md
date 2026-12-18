@@ -23,6 +23,7 @@ New decisions get the next number; superseded ADRs are marked, not deleted.
 | [0016](0016-production-hardening.md) | Production hardening: API-key auth, rate limiting, env-only toggles in deployed mode, audit log, metrics, security headers | Accepted |
 | [0017](0017-product-ui-redesign.md) | Product UI redesign: app shell, sidebar views, design tokens | Accepted |
 | [0018](0018-multi-source-inputs-execution.md) | Multi-source inputs (Jira/Azure/Figma) and execution tracking | Accepted |
+| [0019](0019-multi-select-sources-profile.md) | Multi-select sources, single case action row, user profile | Accepted |
 
 ## Template
 

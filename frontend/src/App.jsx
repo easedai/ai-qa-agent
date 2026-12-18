@@ -19,6 +19,7 @@ import {TopNav, TopNavHeading} from '@astryxdesign/core/TopNav';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Divider} from '@astryxdesign/core/Divider';
+import {Avatar} from '@astryxdesign/core/Avatar';
 
 const ALL_TYPES = [
   'functional', 'negative', 'boundary', 'ui',
@@ -29,10 +30,45 @@ const EXECUTION_STATUSES = [
   ['not_run', 'Not Run'], ['pass', 'Pass'], ['fail', 'Fail'],
   ['blocked', 'Blocked'], ['skipped', 'Skipped'],
 ];
-const SOURCE_TABS = [
-  ['manual', 'Manual'], ['jira', 'Jira'],
-  ['azure_devops', 'Azure DevOps'], ['figma', 'Figma'],
+// Multi-select sources (ADR-0019): any combination can be active at once.
+const SOURCE_CARDS = [
+  {id: 'jira', label: 'Jira', inputLabel: 'Jira issue key',
+    placeholder: 'e.g. PROJ-123', testId: 'source-jira-key',
+    hint: 'Story, description and acceptance criteria.'},
+  {id: 'azure_devops', label: 'Azure DevOps',
+    inputLabel: 'Azure DevOps work item ID', placeholder: 'e.g. 12345',
+    testId: 'source-azure-id',
+    hint: 'Work item, description and acceptance criteria.'},
+  {id: 'figma', label: 'Figma', inputLabel: 'Figma file key or URL',
+    placeholder: 'File key or https://www.figma.com/design/…',
+    testId: 'source-figma-key',
+    hint: 'Frames and design text for UI test cases.'},
 ];
+const PROFILE_ROLES = ['QA Engineer', 'QA Lead', 'SDET', 'Manager',
+  'Developer', 'Other'];
+const TIMEZONES = ['UTC', 'Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore',
+  'Asia/Tokyo', 'Australia/Sydney', 'Europe/London', 'Europe/Berlin',
+  'Africa/Cairo', 'America/New_York', 'America/Chicago',
+  'America/Denver', 'America/Los_Angeles', 'America/Sao_Paulo',
+  'Pacific/Auckland'];
+
+function browserTimezone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch { return 'UTC'; }
+}
+
+function formatInTimezone(iso, timezone) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      timeZone: timezone || 'UTC', dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(date);
+  } catch { return iso; }
+}
 
 const SAMPLE = {
   feature: 'Checkout payment',
@@ -101,11 +137,17 @@ export default function App() {
   const [analyticsLabel, setAnalyticsLabel] = useState('');
   const [analytics, setAnalytics] = useState(null);
   const [view, setView] = useState('generate');
-  const [sourceTab, setSourceTab] = useState('manual');
+  const [enabledSources, setEnabledSources] = useState(
+    {jira: false, azure_devops: false, figma: false});
   const [sourceInputs, setSourceInputs] = useState(
     {jira: '', azure_devops: '', figma: ''});
-  const [sourcePreview, setSourcePreview] = useState(null);
-  const [sourceError, setSourceError] = useState('');
+  const [sourcePreviews, setSourcePreviews] = useState({});
+  const [sourceErrors, setSourceErrors] = useState({});
+  const [profile, setProfile] = useState(null);
+  const [profileForm, setProfileForm] = useState({
+    name: '', role: 'QA Engineer', designation: '',
+    timezone: browserTimezone(), email: '',
+  });
   const [attachedSources, setAttachedSources] = useState([]);
   const [executionFilter, setExecutionFilter] = useState(null);
   const [executionDrafts, setExecutionDrafts] = useState({});
@@ -147,6 +189,22 @@ export default function App() {
       apiFetch('/api/analytics/flaky?limit=10').then((r) => r.json()),
     ]).then(([summary, flaky]) => setAnalytics({summary, flaky: flaky.tests}))
       .catch(() => setAnalytics(false));
+    apiFetch('/api/profile')
+      .then((response) => (response.ok ? response.json()
+        : Promise.reject(new Error('off'))))
+      .then((data) => {
+        setProfile(data);
+        setProfileForm({
+          name: data.name || '', role: data.role || 'QA Engineer',
+          designation: data.designation || '',
+          timezone: data.name ? (data.timezone || 'UTC') : browserTimezone(),
+          email: data.email || '',
+        });
+        if (data.name) {
+          setReviewer((currentReviewer) => currentReviewer || data.name);
+        }
+      })
+      .catch(() => setProfile(false));
     apiFetch('/api/runs?limit=10')
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('off'))))
       .then((data) => setHistory(data.runs))
@@ -190,12 +248,13 @@ export default function App() {
 
   async function fetchSource(type) {
     const value = sourceInputs[type].trim();
+    const setError = (message) => setSourceErrors(
+      (errors) => ({...errors, [type]: message}));
     if (!value) {
-      setSourceError('Enter an identifier to fetch first.');
+      setError('Enter an identifier to fetch first.');
       return;
     }
-    setSourceError('');
-    setSourcePreview(null);
+    setError('');
     const routes = {
       jira: ['/api/integrations/jira/import', {issue_key: value.toUpperCase()}],
       azure_devops: ['/api/integrations/azure-devops/import',
@@ -203,7 +262,7 @@ export default function App() {
       figma: ['/api/integrations/figma/file', {file_key: value}],
     };
     if (type === 'azure_devops' && !Number.isInteger(Number(value))) {
-      setSourceError('Azure DevOps work item ID must be a number.');
+      setError('Azure DevOps work item ID must be a number.');
       return;
     }
     try {
@@ -217,7 +276,7 @@ export default function App() {
       if (!response.ok) {
         throw new Error(data.detail || `Fetch failed (${response.status})`);
       }
-      setSourcePreview({
+      setSourcePreviews((previews) => ({...previews, [type]: {
         type, id: String(data.id || value),
         title: data.title || data.feature || data.name || '',
         requirement: data.requirement || '',
@@ -225,30 +284,53 @@ export default function App() {
         context: data.context || '',
         frames: data.frames || [], texts: data.texts || [],
         url: data.url || '',
-      });
+      }}));
     } catch (error) {
-      setSourceError(error.message);
+      setError(error.message);
     }
   }
 
-  function useSourceAsRequirement() {
-    if (!sourcePreview) return;
-    if (sourcePreview.title) setFeature(sourcePreview.title.slice(0, 120));
-    setRequirement(sourcePreview.requirement || sourcePreview.context);
-    if (sourcePreview.acceptance_criteria) {
-      setCriteria(sourcePreview.acceptance_criteria);
+  function loadSourceAsRequirement(preview) {
+    if (!preview) return;
+    if (preview.title) setFeature(preview.title.slice(0, 120));
+    setRequirement(preview.requirement || preview.context);
+    if (preview.acceptance_criteria) {
+      setCriteria(preview.acceptance_criteria);
     }
-    setStatus(`Loaded ${sourcePreview.type} ${sourcePreview.id} into the form.`);
+    setStatus(`Loaded ${preview.type} ${preview.id} into the form.`);
   }
 
-  function addSourceAsContext() {
-    if (!sourcePreview) return;
+  function addSourceAsContext(preview) {
+    if (!preview) return;
     setAttachedSources((existing) => [
       ...existing.filter((item) =>
-        !(item.type === sourcePreview.type && item.id === sourcePreview.id)),
-      sourcePreview,
+        !(item.type === preview.type && item.id === preview.id)),
+      preview,
     ]);
-    setStatus(`Attached ${sourcePreview.type} ${sourcePreview.id} as context.`);
+    setStatus(`Attached ${preview.type} ${preview.id} as context. ` +
+      'Attach more sources or generate.');
+  }
+
+  async function saveProfile() {
+    try {
+      const response = await apiFetch('/api/profile', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(profileForm),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = Array.isArray(data.detail)
+          ? data.detail.map((item) => item.msg).join('; ')
+          : data.detail;
+        throw new Error(detail || `Request failed (${response.status})`);
+      }
+      setProfile(data);
+      if (data.name) setReviewer((r) => r || data.name);
+      setStatus(`Profile saved for ${data.name || 'you'} (${data.timezone}).`);
+    } catch (error) {
+      setStatus(`Profile save failed: ${error.message}`);
+    }
   }
 
   async function saveExecution(tc) {
@@ -562,6 +644,7 @@ export default function App() {
     ['openapi', 'OpenAPI', 'upload'],
     ['analytics', 'Analytics', 'clock'],
     ['history', 'History', 'calendar'],
+    ['profile', 'Profile', 'check'],
     ['settings', 'Settings', 'wrench'],
   ];
   const viewTitles = {
@@ -570,6 +653,7 @@ export default function App() {
     openapi: ['OpenAPI', 'API contract cases and a Playwright API suite from a spec.'],
     analytics: ['Analytics', 'Flakiness, failure clusters and quarantine candidates.'],
     history: ['History', 'Saved runs — reload any set of cases.'],
+    profile: ['Profile', 'Your name, role and timezone for reviews and execution.'],
     settings: ['Settings', 'Feature toggles, integrations and access.'],
   };
 
@@ -756,7 +840,16 @@ export default function App() {
                       }))} />
                   </span>
                 </Grid>
-                <HStack gap={2} wrap="wrap" vAlign="center">
+                <HStack gap={2} wrap="wrap" vAlign="center"
+                  data-testid={`case-actions-${tc.id}`}>
+                  {current.run_id && tc.db_id && (
+                    <Button label="Approve" variant="primary" size="sm"
+                      onClick={() => reviewCase(tc, 'approved')} />
+                  )}
+                  {current.run_id && tc.db_id && (
+                    <Button label="Reject" variant="ghost" size="sm"
+                      onClick={() => reviewCase(tc, 'rejected')} />
+                  )}
                   <Button label="Save execution" variant="secondary" size="sm"
                     onClick={() => saveExecution(tc)} />
                   {tc.bug_id && tc.bug_url && (
@@ -768,19 +861,13 @@ export default function App() {
                   {tc.executed_by && (
                     <Text color="secondary">
                       Executed by {tc.executed_by}
-                      {tc.executed_at ? ` · ${tc.executed_at}` : ''}
+                      {tc.executed_at
+                        ? ` · ${formatInTimezone(tc.executed_at,
+                          profile?.timezone)}` : ''}
                     </Text>
                   )}
                 </HStack>
               </VStack>
-              {current.run_id && tc.db_id && (
-                <HStack gap={2}>
-                  <Button label="Approve" variant="secondary" size="sm"
-                    onClick={() => reviewCase(tc, 'approved')} />
-                  <Button label="Reject" variant="ghost" size="sm"
-                    onClick={() => reviewCase(tc, 'rejected')} />
-                </HStack>
-              )}
             </VStack>
           </Card>
         ))}
@@ -788,114 +875,137 @@ export default function App() {
     </VStack>
   );
 
+  const selectedSourceCount = SOURCE_CARDS
+    .filter((card) => enabledSources[card.id]).length;
   const sourcePanel = (
     <Card><VStack gap={4} padding={5} data-testid="source-panel">
-      <VStack gap={1}>
-        <Heading level={2}>Sources</Heading>
-        <Text color="secondary">
-          Fetch a Jira issue, Azure DevOps work item or Figma design and
-          combine it with the manual requirement. Credentials stay in
-          environment variables — never entered here.
-        </Text>
-      </VStack>
-      <HStack gap={2} wrap="wrap">
-        {SOURCE_TABS.map(([id, label]) => (
-          <Button key={id} label={label} size="sm"
-            variant={sourceTab === id ? 'primary' : 'secondary'}
-            onClick={() => { setSourceTab(id); setSourceError(''); }} />
-        ))}
+      <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
+        <Heading level={2}>Sources (select any combination)</Heading>
+        <span data-testid="source-count">
+          <Badge label={`${attachedSources.length} attached`} />
+        </span>
       </HStack>
-      {sourceTab === 'manual' && (
-        <Text color="secondary">
-          Manual requirement below. Attach fetched sources as context to
-          combine story, work item and design in one generation.
-        </Text>
-      )}
-      {sourceTab !== 'manual' && !featureEnabled(sourceTab) && (
-        <Text color="secondary">
-          This integration is off. Enable it in Settings
-          (FEATURE_{sourceTab.toUpperCase()}).
-        </Text>
-      )}
-      {sourceTab !== 'manual' && featureEnabled(sourceTab)
-        && !configured[sourceTab] && (
-        <Text color="secondary">
-          Enabled but not configured — set its environment variables
-          (see docs/INTEGRATIONS.md), then fetch.
-        </Text>
-      )}
-      {sourceTab !== 'manual' && (
-        <VStack gap={3}>
-          <span data-testid={sourceTab === 'jira' ? 'source-jira-key'
-            : sourceTab === 'azure_devops' ? 'source-azure-id'
-            : 'source-figma-key'}>
-            <TextInput
-              label={sourceTab === 'jira' ? 'Jira issue key'
-                : sourceTab === 'azure_devops' ? 'Azure DevOps work item ID'
-                : 'Figma file key or URL'}
-              value={sourceInputs[sourceTab]}
-              placeholder={sourceTab === 'jira' ? 'e.g. PROJ-123'
-                : sourceTab === 'azure_devops' ? 'e.g. 12345'
-                : 'File key or https://www.figma.com/design/…'}
-              onChange={(value) => setSourceInputs(
-                (inputs) => ({...inputs, [sourceTab]: value}))} />
-          </span>
-          <HStack>
-            <span data-testid={`source-fetch-${sourceTab}`}>
-              <Button label="Fetch" variant="secondary"
-                onClick={() => fetchSource(sourceTab)} />
-            </span>
+      <Text color="secondary">
+        Tick Jira, Azure DevOps and/or Figma — several can be active at
+        once, alongside the manual requirement below. Fetch each one and
+        attach it as context; generation combines everything attached.
+        Credentials stay in environment variables — never entered here.
+      </Text>
+      {SOURCE_CARDS.map((card) => {
+        const preview = sourcePreviews[card.id];
+        const attached = attachedSources.some(
+          (item) => item.type === card.id);
+        return (
+          <Card key={card.id}><VStack gap={3} padding={4}
+            data-testid={`source-card-${card.id}`}>
+            <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
+              <span data-testid={`source-toggle-${card.id}`}>
+                <CheckboxInput label={`${card.label}${attached
+                  ? ' — attached ✓' : ''}`}
+                  value={enabledSources[card.id]}
+                  onChange={(checked) => setEnabledSources(
+                    (enabled) => ({...enabled, [card.id]: checked}))} />
+              </span>
+              {attached && <Badge label="Selected" />}
+            </HStack>
+            <Text color="secondary">{card.hint}</Text>
+            {enabledSources[card.id] && !featureEnabled(card.id) && (
+              <Text color="secondary">
+                This integration is off. Enable it in Settings
+                (FEATURE_{card.id.toUpperCase()}).
+              </Text>
+            )}
+            {enabledSources[card.id] && featureEnabled(card.id)
+              && !configured[card.id] && (
+              <Text color="secondary">
+                Enabled but not configured — set its environment variables
+                (see docs/INTEGRATIONS.md), then fetch.
+              </Text>
+            )}
+            {enabledSources[card.id] && (
+              <VStack gap={3}>
+                <span data-testid={card.testId}>
+                  <TextInput label={card.inputLabel}
+                    value={sourceInputs[card.id]}
+                    placeholder={card.placeholder}
+                    onChange={(value) => setSourceInputs(
+                      (inputs) => ({...inputs, [card.id]: value}))} />
+                </span>
+                <HStack>
+                  <span data-testid={`source-fetch-${card.id}`}>
+                    <Button label={`Fetch ${card.label}`} variant="secondary"
+                      onClick={() => fetchSource(card.id)} />
+                  </span>
+                </HStack>
+                {sourceErrors[card.id] && (
+                  <Text role="alert">{sourceErrors[card.id]}</Text>)}
+                {preview && (
+                  <Card><VStack gap={2} padding={4}
+                    data-testid={`source-preview-${card.id}`}>
+                    <span data-testid="source-preview" />
+                    <Heading level={3}>{preview.title || preview.id}</Heading>
+                    <Text color="secondary">
+                      {preview.type} · {preview.id}
+                      {preview.url ? ` · ${preview.url}` : ''}
+                    </Text>
+                    {preview.requirement && (
+                      <Text>{preview.requirement.slice(0, 600)}</Text>)}
+                    {preview.acceptance_criteria && (
+                      <VStack gap={1}>
+                        <Text weight="semibold">Acceptance criteria</Text>
+                        <Text color="secondary">
+                          {preview.acceptance_criteria}
+                        </Text>
+                      </VStack>
+                    )}
+                    {preview.frames.length > 0 && (
+                      <Text color="secondary">
+                        Frames: {preview.frames.join(', ')}
+                      </Text>
+                    )}
+                    {preview.texts.length > 0 && (
+                      <Text color="secondary">
+                        Design text: {preview.texts.slice(0, 20).join(' | ')}
+                      </Text>
+                    )}
+                    <HStack gap={2} wrap="wrap">
+                      <Button label="Use as requirement" variant="primary"
+                        size="sm"
+                        onClick={() => loadSourceAsRequirement(preview)} />
+                      <Button label="Add as context" variant="secondary"
+                        size="sm"
+                        onClick={() => addSourceAsContext(preview)} />
+                    </HStack>
+                  </VStack></Card>
+                )}
+              </VStack>
+            )}
+          </VStack></Card>
+        );
+      })}
+      <Text color="secondary">
+        {selectedSourceCount
+          ? `${selectedSourceCount} source type(s) selected. `
+          : 'No source types selected — manual requirement only. '}
+        Manual input below is always included.
+      </Text>
+      {attachedSources.length > 0 && (
+        <VStack gap={2}>
+          <Text weight="semibold">
+            Attached sources ({attachedSources.length}) — all will be used:
+          </Text>
+          <HStack gap={2} wrap="wrap">
+            {attachedSources.map((source) => (
+              <span key={`${source.type}-${source.id}`}
+                data-testid={`source-chip-${source.type}`}>
+                <Button size="sm" variant="primary"
+                  label={`${source.type}: ${source.id} ×`}
+                  onClick={() => setAttachedSources((existing) =>
+                    existing.filter((item) => item !== source))} />
+              </span>
+            ))}
           </HStack>
         </VStack>
-      )}
-      {sourceError && <Text role="alert">{sourceError}</Text>}
-      {sourcePreview && (
-        <Card><VStack gap={2} padding={4} data-testid="source-preview">
-          <Heading level={3}>
-            {sourcePreview.title || sourcePreview.id}
-          </Heading>
-          <Text color="secondary">
-            {sourcePreview.type} · {sourcePreview.id}
-            {sourcePreview.url ? ` · ${sourcePreview.url}` : ''}
-          </Text>
-          {sourcePreview.requirement && (
-            <Text>{sourcePreview.requirement.slice(0, 600)}</Text>)}
-          {sourcePreview.acceptance_criteria && (
-            <VStack gap={1}>
-              <Text weight="semibold">Acceptance criteria</Text>
-              <Text color="secondary">{sourcePreview.acceptance_criteria}</Text>
-            </VStack>
-          )}
-          {sourcePreview.frames.length > 0 && (
-            <Text color="secondary">
-              Frames: {sourcePreview.frames.join(', ')}
-            </Text>
-          )}
-          {sourcePreview.texts.length > 0 && (
-            <Text color="secondary">
-              Design text: {sourcePreview.texts.slice(0, 20).join(' | ')}
-            </Text>
-          )}
-          <HStack gap={2} wrap="wrap">
-            <Button label="Use as requirement" variant="primary" size="sm"
-              onClick={useSourceAsRequirement} />
-            <Button label="Add as context" variant="secondary" size="sm"
-              onClick={addSourceAsContext} />
-          </HStack>
-        </VStack></Card>
-      )}
-      {attachedSources.length > 0 && (
-        <HStack gap={2} wrap="wrap">
-          {attachedSources.map((source) => (
-            <span key={`${source.type}-${source.id}`}
-              data-testid={`source-chip-${source.type}`}>
-              <Button size="sm" variant="secondary"
-                label={`${source.type}: ${source.id} ×`}
-                onClick={() => setAttachedSources((existing) =>
-                  existing.filter((item) => item !== source))} />
-            </span>
-          ))}
-        </HStack>
       )}
     </VStack></Card>
   );
@@ -958,7 +1068,19 @@ export default function App() {
       topNav={(
         <TopNav
           heading={<TopNavHeading heading="Workspace" />}
-          endContent={<Badge label={engine} />} />
+          endContent={(
+            <HStack gap={3} vAlign="center" wrap="wrap">
+              <Badge label={engine} />
+              {profile && profile.name && (
+                <span data-testid="profile-chip">
+                  <HStack gap={2} vAlign="center">
+                    <Avatar name={profile.name} size="sm" />
+                    <Text>{profile.name}</Text>
+                  </HStack>
+                </span>
+              )}
+            </HStack>
+          )} />
       )}
       sideNav={(
         <SideNav
@@ -1163,12 +1285,89 @@ export default function App() {
             )}
             {Array.isArray(history) && history.map((run) => (
               <Button key={run.id} variant="ghost" size="sm"
-                label={`#${run.id} ${run.feature} · ${run.kind} · ${run.case_count} cases · ${run.created_at}`}
+                label={`#${run.id} ${run.feature} · ${run.kind} · ${run.case_count} cases · ${formatInTimezone(run.created_at, profile?.timezone)}`}
                 onClick={() => loadRun(run.id)} />
             ))}
             <Text color="secondary">
               Runs auto-save to SQLite when persistence is on. Click a run
               to reload its cases.
+            </Text>
+          </VStack></Card>
+        )}
+
+        {view === 'profile' && (
+          <Card><VStack gap={4} padding={5} data-testid="profile-panel">
+            <HStack gap={4} vAlign="center" wrap="wrap">
+              <Avatar name={profileForm.name || profile?.name || 'QA'}
+                size="lg" />
+              <VStack gap={1}>
+                <Heading level={2}>
+                  {profileForm.name || 'Your profile'}
+                </Heading>
+                <Text color="secondary">
+                  {[profileForm.designation, profileForm.role]
+                    .filter(Boolean).join(' · ') || 'QA Engineer'}
+                  {profileForm.timezone ? ` · ${profileForm.timezone}` : ''}
+                </Text>
+              </VStack>
+            </HStack>
+            {profile === false && (
+              <Text color="secondary">
+                Profile is off. Enable it in Settings (FEATURE_PROFILE).
+              </Text>
+            )}
+            <Grid columns={{minWidth: 240, max: 2}} gap={4}>
+              <span data-testid="profile-name">
+                <TextInput label="Name" value={profileForm.name}
+                  placeholder="e.g. Md Moeen"
+                  onChange={(value) => setProfileForm(
+                    (form) => ({...form, name: value}))} />
+              </span>
+              <span data-testid="profile-role">
+                <Selector label="Role" value={profileForm.role}
+                  onChange={(value) => setProfileForm(
+                    (form) => ({...form, role: value || 'QA Engineer'}))}
+                  options={PROFILE_ROLES.map(
+                    (role) => ({value: role, label: role}))} />
+              </span>
+              <span data-testid="profile-designation">
+                <TextInput label="Designation / title"
+                  value={profileForm.designation}
+                  placeholder="e.g. Senior QA Architect"
+                  onChange={(value) => setProfileForm(
+                    (form) => ({...form, designation: value}))} />
+              </span>
+              <span data-testid="profile-timezone">
+                <Selector label="Timezone" value={profileForm.timezone}
+                  onChange={(value) => setProfileForm(
+                    (form) => ({...form, timezone: value || 'UTC'}))}
+                  options={[...new Set([profileForm.timezone,
+                    browserTimezone(), ...TIMEZONES])].map(
+                    (tz) => ({value: tz, label: tz}))} />
+              </span>
+              <span data-testid="profile-email">
+                <TextInput label="Email (optional)" type="email"
+                  value={profileForm.email} placeholder="name@example.com"
+                  onChange={(value) => setProfileForm(
+                    (form) => ({...form, email: value}))} />
+              </span>
+            </Grid>
+            <HStack gap={2} wrap="wrap" vAlign="center">
+              <span data-testid="profile-save">
+                <Button label="Save profile" variant="primary"
+                  onClick={saveProfile} />
+              </span>
+              {profile?.updated_at && (
+                <Text color="secondary">
+                  Last saved {formatInTimezone(profile.updated_at,
+                    profile.timezone)}
+                </Text>
+              )}
+            </HStack>
+            <Text color="secondary">
+              Your name defaults the reviewer and executed-by fields;
+              timestamps are shown in your timezone. Stored locally in
+              SQLite (single-user profile, FEATURE_PROFILE).
             </Text>
           </VStack></Card>
         )}

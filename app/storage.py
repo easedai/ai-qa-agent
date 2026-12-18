@@ -96,6 +96,15 @@ CREATE TABLE IF NOT EXISTS test_cases (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS profile (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'QA Engineer',
+    designation TEXT NOT NULL DEFAULT '',
+    timezone TEXT NOT NULL DEFAULT 'UTC',
+    email TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE INDEX IF NOT EXISTS idx_runs_project ON runs(project_id);
 CREATE INDEX IF NOT EXISTS idx_cases_run ON test_cases(run_id);
 """
@@ -437,3 +446,52 @@ def update_case(case_id: int, fields: dict) -> dict | None:
             "SELECT * FROM test_cases WHERE id = ?", (case_id,)
         ).fetchone()
     return _case_dict(updated)
+
+
+# ---------------------------------------------------------------------------
+# User profile (single-user, single row; ADR-0019)
+# ---------------------------------------------------------------------------
+
+PROFILE_ROLES = ("QA Engineer", "QA Lead", "SDET", "Manager",
+                 "Developer", "Other")
+
+_DEFAULT_PROFILE = {"name": "", "role": "QA Engineer", "designation": "",
+                    "timezone": "UTC", "email": "", "updated_at": ""}
+
+
+def _initials(name: str) -> str:
+    parts = [part for part in name.strip().split() if part]
+    if not parts:
+        return "?"
+    return "".join(part[0] for part in parts[:2]).upper()
+
+
+def _profile_dict(data: dict) -> dict:
+    profile = {**_DEFAULT_PROFILE, **data}
+    profile["initials"] = _initials(profile["name"])
+    return profile
+
+
+def get_profile() -> dict:
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT name, role, designation, timezone, email, updated_at "
+            "FROM profile WHERE id = 1").fetchone()
+    return _profile_dict(dict(row) if row else {})
+
+
+def save_profile(fields: dict) -> dict:
+    now = _now()
+    values = {key: str(fields.get(key, _DEFAULT_PROFILE[key])).strip()
+              for key in _DEFAULT_PROFILE if key != "updated_at"}
+    with _connect() as connection:
+        connection.execute(
+            "INSERT INTO profile (id, name, role, designation, timezone, "
+            "email, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET name = excluded.name, "
+            "role = excluded.role, designation = excluded.designation, "
+            "timezone = excluded.timezone, email = excluded.email, "
+            "updated_at = excluded.updated_at",
+            (values["name"], values["role"], values["designation"],
+             values["timezone"], values["email"], now))
+    return get_profile()
