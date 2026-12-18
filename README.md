@@ -1,5 +1,11 @@
 # AI QA Agent
 
+[![CI](https://github.com/mdmoeenajazkhan/ai-qa-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmoeenajazkhan/ai-qa-agent/actions/workflows/ci.yml)
+[![CodeQL SAST](https://github.com/mdmoeenajazkhan/ai-qa-agent/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/mdmoeenajazkhan/ai-qa-agent/actions/workflows/codeql.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Playwright](https://img.shields.io/badge/Playwright-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
+
 A QA agent with reusable skills that turns a user story / requirement plus
 acceptance criteria into reviewed test cases, coverage analysis and
 Playwright automation — with optional, feature-toggled integrations for
