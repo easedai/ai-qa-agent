@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/mdmoeenajazkhan/ai-qa-agent/tree/main/docs
+    about: Design, architecture, agent skills, integrations and ADRs
+  - name: Security vulnerability
+    url: https://github.com/mdmoeenajazkhan/ai-qa-agent/security/advisories/new
+    about: Report security issues privately, not as public issues

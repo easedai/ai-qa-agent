@@ -5,6 +5,42 @@
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Playwright](https://img.shields.io/badge/Playwright-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**Open-source AI QA agent that turns Jira / Azure DevOps / Figma
+requirements into reviewed test cases and Playwright automation —
+22 QA skills, works offline, no API key required.**
+
+![AI QA Agent — generate test cases from a requirement](docs/screenshots/desktop-generate.png)
+
+Why this one:
+
+- **No API key, no lock-in** — a built-in offline engine generates cases
+  immediately; add OpenAI, Claude, Microsoft Foundry, Amazon Bedrock or
+  GitHub Models when you want LLM generation, each behind a feature
+  toggle, with automatic fallback if a provider fails
+- **Requirements in, traceability out** — combine Jira, Azure DevOps and
+  Figma sources with manual text in one run; every case carries its
+  source (`JIRA:PROJ-123`, `FIGMA:…`)
+- **Human-in-the-loop** — edit, approve/reject, enhance and track
+  execution (status, bug ID, executed by/at) before anything is exported
+- **Into your stack** — export CSV/Markdown/JSON or push approved cases
+  to TestRail, Zephyr Scale or Xray; generated Playwright tests follow
+  Page Object Model, data independence, env-driven config and tags
+- **A real agent, not a prompt box** — 22 reusable skills (boundary
+  values, equivalence partitioning, failure analysis, flaky-test
+  analytics, accessibility, visual regression, k6, and the Playwright
+  planner → generator → healer workflow) with a full execution trace
+
+Try it in one command:
+
+```bash
+git clone https://github.com/mdmoeenajazkhan/ai-qa-agent.git
+cd ai-qa-agent && cp .env.example .env && docker compose up --build
+# open http://127.0.0.1:8000 → Load sample → Generate test cases
+```
+
+If it saves you time, a ⭐ helps other QA engineers find it.
 
 A QA agent with reusable skills that turns a user story / requirement plus
 acceptance criteria into reviewed test cases, coverage analysis and
@@ -338,7 +374,7 @@ docs/
   AGENT.md         Agent architecture and skill catalogue
   INTEGRATIONS.md  Feature toggles and integration setup
   LLM_PROVIDERS.md OpenAI, Claude, Microsoft Foundry, Bedrock
-  adr/             Architecture Decision Records (0001-0016)
+  adr/             Architecture Decision Records (0001-0021)
 examples/
   sample_requirement.md
   sample_output.json
@@ -357,12 +393,24 @@ examples/
 
 ## Roadmap ideas
 
-- Push generated cases directly to TestRail or Zephyr
-- Duplicate detection against an existing test suite
-- Requirement-change impact analysis (which cases need updating)
+- Requirement-change impact analysis (which cases need updating when a
+  story changes)
+- YAML OpenAPI input (JSON is supported today)
+- Create bugs directly in Jira / Azure DevOps from a failed execution
+- Semantic (embedding-based) duplicate detection
 
 ## Note on quality
 
 Generated cases are a **draft for QA review**, not a replacement for it.
 Check expected results against the real product behaviour before adding cases
 to a regression suite.
+
+## Contributing
+
+Bug reports, feature ideas and pull requests are welcome — see
+[CONTRIBUTING.md](CONTRIBUTING.md). Release history is in
+[CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE) © Md Moeen Ajaz Khan

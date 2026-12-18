@@ -1,0 +1,53 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the Generate view
+        2. Paste this requirement: ...
+        3. Click Generate test cases
+    validations:
+      required: true
+  - type: dropdown
+    id: frontend
+    attributes:
+      label: Which frontend?
+      options:
+        - Astryx (React)
+        - Vanilla JS fallback
+        - API only
+        - Not sure
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Which engine / LLM provider?
+      options:
+        - Offline engine (no API key)
+        - OpenAI
+        - Anthropic Claude
+        - Microsoft Foundry / Azure OpenAI
+        - Amazon Bedrock
+        - GitHub Models
+        - Not sure
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, browser, and how you run the app (local, Docker, ...)
+      placeholder: "Windows 11, Python 3.12, Chrome, Docker"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Paste relevant errors. Please remove API keys and other secrets first.
