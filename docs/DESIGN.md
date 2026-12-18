@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Living document |
-| Version | 1.7.0 |
+| Version | 1.8.0 |
 | Last updated | 2026-12-18 |
 | Related | [Architecture](ARCHITECTURE.md) · [Agent & skills](AGENT.md) · [Integrations](INTEGRATIONS.md) · [ADRs](adr/README.md) |
 
@@ -238,3 +238,21 @@ resolution is persisted override → `FEATURE_*` env → default, with
 are ignored there and toggling/resetting returns 403.
 `DELETE /api/features/overrides` resets to env/default. Toggling
 updates the UI live without reload.
+
+## Drafts, editing, enhance & integration settings (ADR-0021, v1.8.0)
+
+- Unsaved-changes guard: navigating with unsaved generated/edited
+  cases prompts Save as draft / Discard / Stay; Save draft persists
+  via `POST /api/drafts` (localStorage fallback when persistence is
+  off); dirty badge + `beforeunload` warning.
+- Every case is editable inline (PATCH when saved, local otherwise);
+  **Enhance** adds information and derives/enriches cases, **Generate
+  more** appends deduped cases, **Add case manually** opens a blank
+  case (`POST /api/cases/enhance`, honest engine labelling).
+- Profile is always last in navigation, with a distinct person icon;
+  all nav icons are distinct.
+- Settings → Integrations edits connection fields for Jira, Azure
+  DevOps, Slack, Figma, TestRail, Zephyr, Xray and LLM providers.
+  Secrets are write-only (never returned), persisted in SQLite,
+  resolution saved → env → default, production mode locks editing,
+  and each integration has a Test connection ping.

@@ -4,7 +4,8 @@ TestRail, Zephyr Scale and Xray (test-management push).
 Each client:
 - is only constructed when its feature toggle is enabled (enforced by the
   API layer in ``app.main``),
-- reads credentials from environment variables only, never from requests,
+- reads credentials from saved integration settings or environment
+  variables (``app.integration_settings.get_setting``), never from requests,
 - reports which environment variables are missing by *name* (never values),
 - accepts an ``httpx`` transport so it can be unit-tested without network.
 
@@ -16,10 +17,11 @@ acceptance_criteria, url}``.
 from __future__ import annotations
 
 import base64
-import os
 import re
 
 import httpx
+
+from ..integration_settings import get_setting
 
 
 class IntegrationNotConfigured(RuntimeError):
@@ -33,7 +35,7 @@ class IntegrationNotConfigured(RuntimeError):
 
 
 def _missing(*names: str) -> list[str]:
-    return [name for name in names if not os.getenv(name)]
+    return [name for name in names if not get_setting(name)]
 
 
 def _strip_html(text: str) -> str:
@@ -60,7 +62,7 @@ def _adf_to_text(node) -> str:
 def _extract_acceptance_criteria(text: str, fields: dict) -> str:
     """Acceptance criteria from a configured custom field or the
     description's Acceptance Criteria section (common Jira layouts)."""
-    custom_field = os.getenv("JIRA_ACCEPTANCE_CRITERIA_FIELD", "").strip()
+    custom_field = get_setting("JIRA_ACCEPTANCE_CRITERIA_FIELD").strip()
     candidates = []
     if custom_field:
         candidates.append(fields.get(custom_field))
@@ -85,9 +87,9 @@ class JiraClient:
         missing = _missing(*self.required_env)
         if missing:
             raise IntegrationNotConfigured("Jira", missing)
-        self.base_url = os.environ["JIRA_BASE_URL"].rstrip("/")
+        self.base_url = get_setting("JIRA_BASE_URL").rstrip("/")
         auth = base64.b64encode(
-            f"{os.environ['JIRA_EMAIL']}:{os.environ['JIRA_API_TOKEN']}".encode()
+            f"{get_setting('JIRA_EMAIL')}:{get_setting('JIRA_API_TOKEN')}".encode()
         ).decode()
         self._client = httpx.Client(
             transport=transport, timeout=30,
@@ -128,9 +130,9 @@ class AzureDevOpsClient:
         missing = _missing(*self.required_env)
         if missing:
             raise IntegrationNotConfigured("Azure DevOps", missing)
-        self.org = os.environ["AZURE_DEVOPS_ORG"]
-        self.project = os.environ["AZURE_DEVOPS_PROJECT"]
-        auth = base64.b64encode(f":{os.environ['AZURE_DEVOPS_PAT']}".encode()).decode()
+        self.org = get_setting("AZURE_DEVOPS_ORG")
+        self.project = get_setting("AZURE_DEVOPS_PROJECT")
+        auth = base64.b64encode(f":{get_setting('AZURE_DEVOPS_PAT')}".encode()).decode()
         self._client = httpx.Client(
             transport=transport, timeout=30,
             headers={"Authorization": f"Basic {auth}", "Accept": "application/json"},
@@ -171,9 +173,9 @@ class SlackClient:
     """
 
     def __init__(self, transport: httpx.BaseTransport | None = None):
-        self.webhook_url = os.getenv("SLACK_WEBHOOK_URL", "")
-        self.bot_token = os.getenv("SLACK_BOT_TOKEN", "")
-        self.channel = os.getenv("SLACK_CHANNEL", "")
+        self.webhook_url = get_setting("SLACK_WEBHOOK_URL")
+        self.bot_token = get_setting("SLACK_BOT_TOKEN")
+        self.channel = get_setting("SLACK_CHANNEL")
         if not self.webhook_url and not (self.bot_token and self.channel):
             raise IntegrationNotConfigured(
                 "Slack", ["SLACK_WEBHOOK_URL (or SLACK_BOT_TOKEN + SLACK_CHANNEL)"])
@@ -181,8 +183,8 @@ class SlackClient:
 
     @classmethod
     def configured(cls) -> bool:
-        return bool(os.getenv("SLACK_WEBHOOK_URL")
-                    or (os.getenv("SLACK_BOT_TOKEN") and os.getenv("SLACK_CHANNEL")))
+        return bool(get_setting("SLACK_WEBHOOK_URL")
+                    or (get_setting("SLACK_BOT_TOKEN") and get_setting("SLACK_CHANNEL")))
 
     def notify(self, message: str) -> dict:
         if self.webhook_url:
@@ -212,7 +214,7 @@ class FigmaClient:
             raise IntegrationNotConfigured("Figma", missing)
         self._client = httpx.Client(
             transport=transport, timeout=30,
-            headers={"X-Figma-Token": os.environ["FIGMA_ACCESS_TOKEN"]},
+            headers={"X-Figma-Token": get_setting("FIGMA_ACCESS_TOKEN")},
         )
 
     @classmethod
@@ -335,11 +337,11 @@ class TestRailClient:
         missing = _missing(*self.required_env)
         if missing:
             raise IntegrationNotConfigured("TestRail", missing)
-        self.base_url = os.environ["TESTRAIL_BASE_URL"].rstrip("/")
-        self.project_id = os.environ["TESTRAIL_PROJECT_ID"]
-        self.section_id = os.getenv("TESTRAIL_SECTION_ID", "")
+        self.base_url = get_setting("TESTRAIL_BASE_URL").rstrip("/")
+        self.project_id = get_setting("TESTRAIL_PROJECT_ID")
+        self.section_id = get_setting("TESTRAIL_SECTION_ID")
         auth = base64.b64encode(
-            f"{os.environ['TESTRAIL_EMAIL']}:{os.environ['TESTRAIL_API_KEY']}".encode()
+            f"{get_setting('TESTRAIL_EMAIL')}:{get_setting('TESTRAIL_API_KEY')}".encode()
         ).decode()
         self._client = httpx.Client(
             transport=transport, timeout=30, trust_env=False,
@@ -396,11 +398,11 @@ class ZephyrClient:
         missing = _missing(*self.required_env)
         if missing:
             raise IntegrationNotConfigured("Zephyr Scale", missing)
-        self.base_url = os.environ["ZEPHYR_BASE_URL"].rstrip("/")
-        self.project_key = os.environ["ZEPHYR_PROJECT_KEY"]
+        self.base_url = get_setting("ZEPHYR_BASE_URL").rstrip("/")
+        self.project_key = get_setting("ZEPHYR_PROJECT_KEY")
         self._client = httpx.Client(
             transport=transport, timeout=30, trust_env=False,
-            headers={"Authorization": f"Bearer {os.environ['ZEPHYR_API_TOKEN']}",
+            headers={"Authorization": f"Bearer {get_setting('ZEPHYR_API_TOKEN')}",
                      "Content-Type": "application/json"},
         )
 
@@ -456,8 +458,8 @@ class XrayClient:
         missing = _missing(*self.required_env)
         if missing:
             raise IntegrationNotConfigured("Xray", missing)
-        self.base_url = os.environ["XRAY_BASE_URL"].rstrip("/")
-        self.project_key = os.environ["XRAY_PROJECT_KEY"]
+        self.base_url = get_setting("XRAY_BASE_URL").rstrip("/")
+        self.project_key = get_setting("XRAY_PROJECT_KEY")
         self._client = httpx.Client(transport=transport, timeout=30, trust_env=False)
         self._token: str | None = None
 
@@ -469,8 +471,8 @@ class XrayClient:
         if self._token is None:
             response = self._client.post(
                 f"{self.base_url}/api/v2/authenticate",
-                json={"client_id": os.environ["XRAY_CLIENT_ID"],
-                      "client_secret": os.environ["XRAY_CLIENT_SECRET"]},
+                json={"client_id": get_setting("XRAY_CLIENT_ID"),
+                      "client_secret": get_setting("XRAY_CLIENT_SECRET")},
             )
             response.raise_for_status()
             token = response.json()

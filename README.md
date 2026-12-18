@@ -91,7 +91,14 @@ offline engine instead of erroring.
   (see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)). Toggles are wired
   to the UI: disabled integrations/views/buttons are not shown at all,
   changes in Settings are saved (SQLite) and survive restart, and the
-  UI updates live (ADR-0020)
+  UI updates live (ADR-0020). Connection settings (base URLs, orgs,
+  projects, tokens) are editable in Settings → Integrations with a
+  Test connection ping; secrets are write-only, resolution is
+  saved → env (ADR-0021)
+- **Drafts, editing & enhance** — unsaved-changes guard on navigation
+  (Save as draft / Discard / Stay), inline editing of every test case,
+  add-more-info **Enhance**, deduped **Generate more**, and manual
+  case creation (ADR-0021)
 - **Test-management export + duplicate detection** — push approved cases
   to TestRail, Zephyr Scale or Xray (each toggled, off by default,
   credentials via env; mocked-HTTP verified, ADR-0014), and check

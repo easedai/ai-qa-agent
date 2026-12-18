@@ -35,7 +35,7 @@ _EDITABLE_CASE_FIELDS = (
     "title", "type", "priority", "preconditions", "steps",
     "test_data", "expected_result", "tags", "status", "reviewer",
     "actual_result", "execution_status", "bug_id",
-    "executed_by", "executed_at",
+    "executed_by", "executed_at", "origin",
 )
 # Columns added after the first release; applied migration-safely.
 _MIGRATIONS = {
@@ -47,6 +47,7 @@ _MIGRATIONS = {
         "bug_id": "TEXT NOT NULL DEFAULT ''",
         "executed_by": "TEXT NOT NULL DEFAULT ''",
         "executed_at": "TEXT NOT NULL DEFAULT ''",
+        "origin": "TEXT NOT NULL DEFAULT ''",
     },
 }
 
@@ -92,6 +93,7 @@ CREATE TABLE IF NOT EXISTS test_cases (
     bug_id TEXT NOT NULL DEFAULT '',
     executed_by TEXT NOT NULL DEFAULT '',
     executed_at TEXT NOT NULL DEFAULT '',
+    origin TEXT NOT NULL DEFAULT '',
     version INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -201,6 +203,7 @@ def _case_dict(row: sqlite3.Row) -> dict:
         "bug_url": _bug_url(data.get("bug_id", "")),
         "executed_by": data.get("executed_by", ""),
         "executed_at": data.get("executed_at", ""),
+        "origin": data.get("origin", ""),
         "version": data["version"],
         "created_at": data["created_at"],
         "updated_at": data["updated_at"],
@@ -335,8 +338,8 @@ def save_run(*, kind: str, feature: str, requirement: str = "",
                 "INSERT INTO test_cases (run_id, case_key, title, type, priority, "
                 "preconditions, steps, test_data, expected_result, tags, status, "
                 "reviewer, sources, actual_result, execution_status, bug_id, "
-                "executed_by, executed_at, version, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', '', ?, ?, ?, ?, ?, ?, 1, ?, ?)",
+                "executed_by, executed_at, origin, version, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', '', ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
                 (run_id, str(case.get("id", "")), str(case.get("title", "")),
                  str(case.get("type", "")), str(case.get("priority", "")),
                  str(case.get("preconditions", "")),
@@ -349,7 +352,8 @@ def save_run(*, kind: str, feature: str, requirement: str = "",
                  str(case.get("execution_status") or "not_run"),
                  str(case.get("bug_id", "")),
                  str(case.get("executed_by", "")),
-                 str(case.get("executed_at", "")), now, now),
+                 str(case.get("executed_at", "")),
+                 str(case.get("origin", "")), now, now),
             )
             saved_cases.append({
                 **case,
@@ -363,6 +367,7 @@ def save_run(*, kind: str, feature: str, requirement: str = "",
                 "bug_url": _bug_url(case.get("bug_id", "")),
                 "executed_by": case.get("executed_by", ""),
                 "executed_at": case.get("executed_at", ""),
+                "origin": case.get("origin", ""),
                 "version": 1,
             })
     return {"project_id": project_id, "run_id": run_id, "test_cases": saved_cases}

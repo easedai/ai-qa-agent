@@ -15,6 +15,10 @@ export class AgentPage {
   readonly agentPanel: Locator;
   readonly featuresPanel: Locator;
   readonly results: Locator;
+  readonly dirtyBadge: Locator;
+  readonly unsavedDialog: Locator;
+  readonly enhancePanel: Locator;
+  readonly integrationSettings: Locator;
 
   constructor(private readonly page: Page) {
     this.heading = page.getByRole('heading', { name: /Generate test cases|AI QA Agent/i }).first();
@@ -25,6 +29,10 @@ export class AgentPage {
     this.agentPanel = page.getByTestId('agent-panel');
     this.featuresPanel = page.getByTestId('features-panel');
     this.results = page.getByTestId('results');
+    this.dirtyBadge = page.getByTestId('dirty-badge');
+    this.unsavedDialog = page.getByTestId('unsaved-dialog');
+    this.enhancePanel = page.getByTestId('enhance-panel');
+    this.integrationSettings = page.getByTestId('integration-settings');
   }
 
   async goto(): Promise<void> {
@@ -94,6 +102,38 @@ export class AgentPage {
 
   navItem(label: string): Locator {
     return this.page.getByRole('button', { name: label, exact: true }).first();
+  }
+
+  /** Visible nav labels in DOM order (first occurrence wins: the
+   * Astryx shell may render a mobile drawer copy). */
+  async navLabels(): Promise<string[]> {
+    await this.expandNav();
+    const labels = ['Generate', 'QA Agent', 'OpenAPI', 'Analytics',
+      'History', 'Settings', 'Profile'];
+    const texts = await this.page.getByRole('button')
+      .evaluateAll((buttons) => buttons
+        .map((button) => (button.textContent || '').trim()));
+    const seen: string[] = [];
+    for (const text of texts) {
+      if (labels.includes(text) && !seen.includes(text)) seen.push(text);
+    }
+    return seen;
+  }
+
+  async clickNav(label: string): Promise<void> {
+    await this.expandNav();
+    const item = this.navItem(label);
+    await expect(item).toBeVisible();
+    await item.click();
+  }
+
+  async editFirstCaseTitle(title: string): Promise<void> {
+    await this.page.getByTestId('edit-case-TC-001').click();
+    const titleInput = this.page.getByTestId('edit-title-TC-001')
+      .locator('input');
+    await expect(titleInput).toBeVisible();
+    await titleInput.fill(title);
+    await this.page.getByTestId('edit-save-TC-001').click();
   }
 
   async resetToggles(): Promise<void> {

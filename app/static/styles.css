@@ -86,3 +86,27 @@ pre { overflow:auto; white-space:pre-wrap; }
 .profile-head { display:flex; gap:16px; align-items:center; margin-bottom:16px; }
 .profile-head p { margin:2px 0 0; }
 .profile-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:0 16px; }
+/* Nav icons, unsaved-changes dialog, case edit, integration settings. */
+.nav button { display:flex; gap:10px; align-items:center; }
+.nav-icon { display:inline-grid; place-items:center; flex:none; }
+.nav-icon svg { width:18px; height:18px; fill:none; stroke:currentColor;
+  stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.overlay { position:fixed; inset:0; background:rgb(16 24 40 / 45%);
+  display:grid; place-items:center; z-index:50; padding:20px; }
+.overlay[hidden] { display:none; }
+.dialog { background:var(--surface); color:var(--ink);
+  border:1px solid var(--border); border-radius:var(--radius);
+  box-shadow:var(--shadow); padding:24px; max-width:440px; width:100%; }
+.dialog h2 { margin-top:0; }
+.edit-form { border:1px dashed var(--border); border-radius:var(--radius);
+  padding:12px 16px; margin:12px 0; }
+.edit-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+  gap:0 16px; }
+.error { color:var(--danger); }
+.integration-card { border:1px solid var(--border);
+  border-radius:var(--radius); padding:16px; }
+.integration-card h3 { margin:0 0 8px; }
+.field-meta { display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+  margin:-6px 0 10px; }
+button:disabled, input:disabled, select:disabled, textarea:disabled {
+  opacity:.55; cursor:not-allowed; }

@@ -4,6 +4,47 @@ const $ = (id) => document.getElementById(id);
 const ALL_TYPES = ["functional", "negative", "boundary", "ui", "api", "security", "performance", "accessibility"];
 let current = { feature: "", test_cases: [] };
 let attachedSources = [];
+// Dirty tracking: a set of reasons, not one boolean (mirrors the React
+// UI). Fresh generation is an unsaved draft until Save draft, even
+// though the run auto-saves when persistence is on. A PATCH that saves
+// one change clears only that reason; history-load / Save draft clear
+// all; Discard clears the cases.
+let dirtyReasons = [];
+let pendingView = null;
+let editingId = null;
+let featuresLocked = false;
+let integrationSettingsData = null;
+let integrationDrafts = {};
+let integrationResults = {};
+
+function markDirty(reason) {
+  if (!dirtyReasons.includes(reason)) dirtyReasons.push(reason);
+  updateDirtyUI();
+}
+function clearDirty(reason) {
+  dirtyReasons = reason
+    ? dirtyReasons.filter((item) => item !== reason) : [];
+  updateDirtyUI();
+}
+function isDirty() { return dirtyReasons.length > 0; }
+function updateDirtyUI() {
+  $("dirtyBadge").hidden = !isDirty();
+  $("saveDraftBtn").hidden = !current.test_cases.length;
+  $("saveDraftBtn").disabled = !isDirty();
+  $("enhanceBtn").disabled = !current.test_cases.length;
+  $("appendBtn").disabled = !current.test_cases.length;
+}
+function coverageFor(cases) {
+  const byType = {}; const byPriority = {};
+  cases.forEach((tc) => {
+    byType[tc.type] = (byType[tc.type] || 0) + 1;
+    byPriority[tc.priority] = (byPriority[tc.priority] || 0) + 1;
+  });
+  return {total: cases.length, by_type: byType, by_priority: byPriority};
+}
+function rememberCurrent() {
+  localStorage.setItem("lastGeneration", JSON.stringify(current));
+}
 let sourcePreviews = {};
 let profile = null;
 const TIMEZONES = ["UTC", "Asia/Kolkata", "Asia/Dubai", "Asia/Singapore",
@@ -43,6 +84,20 @@ function showView(name) {
   document.querySelectorAll("[data-view]").forEach((view) => {
     view.hidden = view.dataset.view !== name;
   });
+  if (name === "settings") loadIntegrationSettings();
+}
+
+// Nav guard: leaving with unsaved changes asks first.
+function requestView(name) {
+  const active = document.querySelector("[data-view]:not([hidden])");
+  if (active && active.dataset.view === name) return;
+  if (isDirty()) {
+    pendingView = name;
+    $("unsavedOverlay").hidden = false;
+    $("unsavedSave").focus();
+    return;
+  }
+  showView(name);
 }
 
 // UI visibility is wired to toggles: disabled integrations/views are
@@ -153,7 +208,8 @@ async function generate() {
     });
     if (!response.ok) throw new Error(`Request failed (${response.status})`);
     current = await response.json();
-    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    rememberCurrent();
+    markDirty("unsaved-draft");
     loadHistory();
     render();
     $("status").textContent =
@@ -182,7 +238,12 @@ function renderExecutionSummary() {
 
 function renderSummary() {
   renderExecutionSummary();
-  if (!current.test_cases.length) return;
+  if (!current.test_cases.length) {
+    $("summary").textContent =
+      "Generate test cases to see coverage, risks and gaps here.";
+    return;
+  }
+  if (!current.coverage) current.coverage = coverageFor(current.test_cases);
   const byType = Object.entries(current.coverage.by_type)
     .map(([type, count]) => `${type}: ${count}`).join(" · ");
   const byPriority = Object.entries(current.coverage.by_priority)
@@ -218,15 +279,55 @@ function render() {
         <span class="tag">${escapeHtml(tc.type)}</span>
         <span class="tag priority-${escapeHtml(tc.priority)}">${escapeHtml(tc.priority)} priority</span>
         ${(tc.tags || []).map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}
-        ${tc.status ? `<span class="tag status-${escapeHtml(tc.status)}">${escapeHtml(tc.status)}${tc.reviewer ? ` by ${escapeHtml(tc.reviewer)}` : ""} · v${tc.version || 1}</span>` : ""}
+        ${tc.status ? `<span class="tag status-${escapeHtml(tc.status)}">${escapeHtml(tc.status)}${tc.reviewer ? ` by ${escapeHtml(tc.reviewer)}` : ""}</span>` : ""}
+        <span class="tag">v${tc.version || 1}</span>
+        ${tc.origin ? `<span class="tag">${escapeHtml(tc.origin)}</span>` : ""}
         ${(tc.sources || []).map((source) => `<span class="tag">${escapeHtml(source)}</span>`).join("")}
         <span class="tag">${escapeHtml(EXECUTION_LABELS[tc.execution_status || "not_run"])}</span>
       </div>
+      ${editingId === tc.id ? `
+      <div class="edit-form" data-testid="edit-form-${escapeHtml(tc.id)}" data-edit-form="${escapeHtml(tc.id)}">
+        <label data-testid="edit-title-${escapeHtml(tc.id)}">Title
+          <input type="text" data-edit-field="title" value="${escapeHtml(tc.title || "")}" />
+        </label>
+        <div class="edit-grid">
+          <label data-testid="edit-type-${escapeHtml(tc.id)}">Type
+            <select data-edit-field="type">
+              ${ALL_TYPES.map((type) => `<option value="${type}"${tc.type === type ? " selected" : ""}>${type}</option>`).join("")}
+            </select>
+          </label>
+          <label data-testid="edit-priority-${escapeHtml(tc.id)}">Priority
+            <select data-edit-field="priority">
+              ${["High", "Medium", "Low"].map((priority) => `<option${tc.priority === priority ? " selected" : ""}>${priority}</option>`).join("")}
+            </select>
+          </label>
+        </div>
+        <label data-testid="edit-preconditions-${escapeHtml(tc.id)}">Preconditions
+          <input type="text" data-edit-field="preconditions" value="${escapeHtml(tc.preconditions || "")}" />
+        </label>
+        <label data-testid="edit-steps-${escapeHtml(tc.id)}">Steps (one per line)
+          <textarea data-edit-field="steps" rows="4">${escapeHtml((tc.steps || []).join("\n"))}</textarea>
+        </label>
+        <label data-testid="edit-test-data-${escapeHtml(tc.id)}">Test data
+          <input type="text" data-edit-field="test_data" value="${escapeHtml(tc.test_data || "")}" />
+        </label>
+        <label data-testid="edit-expected-${escapeHtml(tc.id)}">Expected result
+          <textarea data-edit-field="expected_result" rows="3">${escapeHtml(tc.expected_result || "")}</textarea>
+        </label>
+        <label data-testid="edit-tags-${escapeHtml(tc.id)}">Tags (comma separated)
+          <input type="text" data-edit-field="tags" value="${escapeHtml((tc.tags || []).join(", "))}" />
+        </label>
+        <p class="error" role="alert" data-edit-error hidden></p>
+        <div class="actions">
+          <button class="primary" data-testid="edit-save-${escapeHtml(tc.id)}" data-edit-save="${escapeHtml(tc.id)}" type="button">Save case</button>
+          <button data-testid="edit-cancel-${escapeHtml(tc.id)}" data-edit-cancel type="button">Cancel</button>
+        </div>
+      </div>` : `
       <p><strong>Preconditions:</strong> ${escapeHtml(tc.preconditions)}</p>
       <p><strong>Steps:</strong></p>
       <ol>${(tc.steps || []).map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
       <p><strong>Test data:</strong> ${escapeHtml(tc.test_data)}</p>
-      <p><strong>Expected result:</strong> ${escapeHtml(tc.expected_result)}</p>
+      <p><strong>Expected result:</strong> ${escapeHtml(tc.expected_result)}</p>`}
       <fieldset data-testid="execution-${escapeHtml(tc.id)}">
         <legend>Execution</legend>
         <label>Actual result
@@ -249,6 +350,7 @@ function render() {
             placeholder="e.g. PROJ-999 or 12345" />
         </label>
         <div class="case-actions" data-testid="case-actions-${escapeHtml(tc.id)}">
+          <button data-testid="edit-case-${escapeHtml(tc.id)}" data-edit-case="${escapeHtml(tc.id)}" type="button">Edit</button>
           ${current.run_id && tc.db_id ? `
           <button class="primary" data-review="approved" data-case="${tc.db_id}" type="button">Approve</button>
           <button data-review="rejected" data-case="${tc.db_id}" type="button">Reject</button>` : ""}
@@ -260,7 +362,9 @@ function render() {
         </div>
       </fieldset>
     </article>`).join("")
-    : "<p>No test cases match the current filters.</p>";
+    : current.test_cases.length
+      ? "<p>No test cases match the current filters.</p>"
+      : "<p>No test cases yet.</p>";
 
   document.querySelectorAll("[data-save-execution]").forEach((button) => {
     button.addEventListener("click", () => saveExecution(button.dataset.saveExecution));
@@ -271,10 +375,31 @@ function render() {
   document.querySelectorAll("[data-remove]").forEach((button) => {
     button.addEventListener("click", () => {
       current.test_cases = current.test_cases.filter((tc) => tc.id !== button.dataset.remove);
-      current.coverage.total = current.test_cases.length;
+      current.coverage = coverageFor(current.test_cases);
+      rememberCurrent();
+      markDirty("unsaved-draft");
       render();
     });
   });
+  document.querySelectorAll("[data-edit-case]").forEach((button) => {
+    button.addEventListener("click", () => {
+      editingId = button.dataset.editCase;
+      render();
+    });
+  });
+  document.querySelectorAll("[data-edit-save]").forEach((button) => {
+    button.addEventListener("click", () => saveEdit(button.dataset.editSave));
+  });
+  document.querySelectorAll("[data-edit-cancel]").forEach((button) => {
+    button.addEventListener("click", () => { editingId = null; render(); });
+  });
+  document.querySelectorAll("[data-exec-field]").forEach((input) => {
+    input.addEventListener("input", () =>
+      markDirty(`execution:${input.dataset.case}`));
+    input.addEventListener("change", () =>
+      markDirty(`execution:${input.dataset.case}`));
+  });
+  updateDirtyUI();
 }
 
 async function runAgent() {
@@ -310,7 +435,8 @@ async function runAgent() {
       run_id: agent.run_id, project_id: agent.project_id,
     };
     loadHistory();
-    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    rememberCurrent();
+    markDirty("unsaved-draft");
     render();
     renderAgent(agent);
     $("status").textContent =
@@ -372,7 +498,8 @@ async function generateFromOpenAPI() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
     current = data;
-    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    rememberCurrent();
+    markDirty("unsaved-draft");
     loadHistory();
     render();
     const panel = $("agentPanel");
@@ -509,8 +636,11 @@ async function loadRun(runId) {
       attachedSources = current.sources;
       renderSourceChips();
     }
-    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    rememberCurrent();
+    clearDirty();
+    editingId = null;
     render();
+    showView("generate");
     $("status").textContent = `Loaded saved run #${run.id} (${run.test_cases.length} cases).`;
   } catch (error) {
     $("status").textContent = `Could not load run: ${error.message}`;
@@ -599,7 +729,9 @@ async function saveExecution(caseKey) {
     current.test_cases = current.test_cases.map((item) =>
       (item.db_id || item.id) === (tc.db_id || tc.id)
         ? {...item, ...updated} : item);
-    localStorage.setItem("lastGeneration", JSON.stringify(current));
+    rememberCurrent();
+    if (tc.db_id) clearDirty(`execution:${tc.db_id || tc.id}`);
+    else markDirty("unsaved-draft");
     render();
     $("status").textContent =
       `Execution saved for ${tc.id}: ${fields.execution_status}.`;
@@ -638,8 +770,9 @@ function renderSourceState() {
     if (checkbox.checked) selected += 1;
     document.querySelector(`[data-source-state="${type}"]`).textContent =
       !configuredStates[type]
-          ? "Enabled but not configured — set its environment variables "
-            + "(see docs/INTEGRATIONS.md), then fetch."
+          ? "Enabled but not configured — add its credentials in "
+            + "Settings → Integration settings (or environment "
+            + "variables, see docs/INTEGRATIONS.md), then fetch."
           : "";
   });
   $("sourceSelectionNote").textContent = selected
@@ -832,7 +965,10 @@ async function loadFeatures() {
     configuredStates = configured;
     featureStates = Object.fromEntries(
       featuresData.features.map((item) => [item.name, item.enabled]));
+    featuresLocked = featuresData.features.some((item) => item.locked);
+    $("integrationLocked").hidden = !featuresLocked;
     applyFeatureVisibility();
+    loadIntegrationSettings();
     const groups = featuresData.groups?.length
       ? featuresData.groups
       : [{ name: "all", title: "All features", description: "" }];
@@ -891,6 +1027,394 @@ async function loadFeatures() {
   }
 }
 
+// --- Draft save / discard (dirty guard) ---
+function casesWithExecutionInputs() {
+  return current.test_cases.map((tc) => {
+    const merged = {...tc};
+    document.querySelectorAll(
+      `[data-exec-field][data-case="${tc.db_id || tc.id}"]`)
+      .forEach((input) => { merged[input.dataset.execField] = input.value; });
+    return merged;
+  });
+}
+
+async function saveDraft() {
+  const cases = casesWithExecutionInputs();
+  if (!cases.length) {
+    $("status").textContent = "Nothing to save yet — generate test cases first.";
+    return false;
+  }
+  const body = {
+    feature: current.feature || $("feature").value.trim(),
+    requirement: $("requirement").value.trim(),
+    acceptance_criteria: $("criteria").value.trim(),
+    test_cases: cases,
+    sources: attachedSources.length ? attachedSources : (current.sources || []),
+  };
+  const saveLocally = (why) => {
+    current = {...current, feature: body.feature, test_cases: cases,
+      sources: body.sources, coverage: coverageFor(cases)};
+    localStorage.setItem("ai-qa-draft", JSON.stringify(current));
+    rememberCurrent();
+    clearDirty();
+    render();
+    $("status").textContent = `Draft saved in this browser (${why}). `
+      + "It will be restored on your next visit.";
+    return true;
+  };
+  if (!featureStates.persistence) return saveLocally("persistence is off");
+  try {
+    const response = await apiFetch("/api/drafts", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body),
+    });
+    if ([403, 404].includes(response.status)) {
+      return saveLocally(`server draft unavailable (${response.status})`);
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.detail || `Request failed (${response.status})`);
+    }
+    localStorage.removeItem("ai-qa-draft");
+    current = {...current, feature: body.feature,
+      test_cases: data.test_cases || cases,
+      coverage: coverageFor(data.test_cases || cases),
+      run_id: data.run_id, project_id: data.project_id};
+    rememberCurrent();
+    clearDirty();
+    loadHistory();
+    render();
+    $("status").textContent =
+      `Draft saved${data.run_id ? ` as run #${data.run_id}` : ""} `
+      + `(${(data.test_cases || cases).length} cases).`;
+    return true;
+  } catch (error) {
+    $("status").textContent = `Could not save draft: ${error.message}`;
+    return false;
+  }
+}
+
+function discardDraft() {
+  current = {feature: "", test_cases: []};
+  editingId = null;
+  $("agentPanel").hidden = true;
+  $("agentPanel").innerHTML = "";
+  $("enhanceNote").textContent = "";
+  localStorage.removeItem("ai-qa-draft");
+  localStorage.removeItem("lastGeneration");
+  clearDirty();
+  render();
+  $("status").textContent = "Unsaved changes discarded.";
+}
+
+// --- Edit a case ---
+async function saveEdit(caseId) {
+  const tc = current.test_cases.find((item) => item.id === caseId);
+  const form = document.querySelector(`[data-edit-form="${caseId}"]`);
+  if (!tc || !form) return;
+  const value = (field) =>
+    form.querySelector(`[data-edit-field="${field}"]`).value;
+  const errorEl = form.querySelector("[data-edit-error]");
+  const fields = {
+    title: value("title").trim(), type: value("type"),
+    priority: value("priority"),
+    preconditions: value("preconditions").trim(),
+    steps: value("steps").split("\n").map((step) => step.trim())
+      .filter(Boolean),
+    test_data: value("test_data").trim(),
+    expected_result: value("expected_result").trim(),
+    tags: value("tags").split(",").map((tag) => tag.trim()).filter(Boolean),
+  };
+  if (!fields.title || !fields.expected_result) {
+    errorEl.textContent = "Title and expected result are required.";
+    errorEl.hidden = false;
+    return;
+  }
+  try {
+    let updated = {...tc, ...fields, version: (tc.version || 1) + 1};
+    if (tc.db_id) {
+      const response = await apiFetch(`/api/cases/${tc.db_id}`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(fields),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || `Request failed (${response.status})`);
+      }
+      updated = {...tc, ...data, ...fields,
+        version: data.version || updated.version};
+      clearDirty(`edit:${tc.id}`);
+    } else {
+      markDirty("unsaved-draft");
+    }
+    current.test_cases = current.test_cases.map((item) =>
+      item.id === tc.id ? updated : item);
+    current.coverage = coverageFor(current.test_cases);
+    rememberCurrent();
+    editingId = null;
+    render();
+    $("status").textContent = `Case ${tc.id} saved (v${updated.version}).`;
+  } catch (error) {
+    errorEl.textContent = `Save failed: ${error.message}`;
+    errorEl.hidden = false;
+  }
+}
+
+function addManualCase() {
+  const used = new Set(current.test_cases.map((tc) => tc.id));
+  let number = current.test_cases.length + 1;
+  while (used.has(`TC-${String(number).padStart(3, "0")}`)) number += 1;
+  const tc = {
+    id: `TC-${String(number).padStart(3, "0")}`, title: "",
+    type: "functional", priority: "Medium", preconditions: "", steps: [],
+    test_data: "", expected_result: "", tags: [], status: "draft",
+    version: 1, origin: "manual", execution_status: "not_run",
+  };
+  current.feature = current.feature || $("feature").value.trim();
+  current.test_cases = [...current.test_cases, tc];
+  current.coverage = coverageFor(current.test_cases);
+  rememberCurrent();
+  $("search").value = ""; $("typeFilter").value = "";
+  $("priorityFilter").value = ""; $("executionFilter").value = "";
+  markDirty("unsaved-draft");
+  editingId = tc.id;
+  render();
+  document.querySelector(`[data-edit-form="${tc.id}"]`)
+    ?.scrollIntoView({block: "center"});
+  $("status").textContent = `Manual case ${tc.id} added — fill it in and save.`;
+}
+
+// --- Enhance / append ---
+async function enhanceCases(mode) {
+  if (!current.test_cases.length) {
+    $("status").textContent = "Generate test cases before enhancing them.";
+    return;
+  }
+  if (mode === "enhance" && !$("enhanceInfo").value.trim()) {
+    $("status").textContent = "Add additional information first, then enhance.";
+    $("enhanceNote").textContent =
+      "Additional information is required to enhance.";
+    return;
+  }
+  $("enhanceBtn").disabled = true;
+  $("appendBtn").disabled = true;
+  try {
+    const response = await apiFetch("/api/cases/enhance", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        feature: current.feature || $("feature").value.trim(),
+        requirement: $("requirement").value.trim(),
+        test_cases: casesWithExecutionInputs(),
+        additional_info: $("enhanceInfo").value.trim(),
+        sources: attachedSources.length
+          ? attachedSources : (current.sources || []),
+        mode, count: 5,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.detail || `Request failed (${response.status})`);
+    }
+    current.test_cases = mode === "append"
+      ? [...current.test_cases, ...(data.added_cases || [])]
+      : (data.test_cases || current.test_cases);
+    current.coverage = coverageFor(current.test_cases);
+    rememberCurrent();
+    markDirty("unsaved-draft");
+    const note = [data.engine ? `Engine: ${data.engine}.` : "",
+      data.note || ""].filter(Boolean).join(" ");
+    $("enhanceNote").textContent = note;
+    render();
+    $("status").textContent = mode === "append"
+      ? `Added ${(data.added_cases || []).length} case(s). ${note}`
+      : `Enhanced ${current.test_cases.length} case(s). ${note}`;
+  } catch (error) {
+    $("enhanceNote").textContent = "";
+    $("status").textContent = `Enhance failed: ${error.message}`;
+  } finally {
+    updateDirtyUI();
+  }
+}
+
+// --- Integration settings (Settings view) ---
+async function loadIntegrationSettings() {
+  try {
+    const response = await apiFetch("/api/integration-settings");
+    if (!response.ok) throw new Error("unavailable");
+    const data = await response.json();
+    integrationSettingsData = data.integrations || [];
+    integrationSettingsData.forEach((integration) => {
+      integrationDrafts[integration.name] =
+        integrationDrafts[integration.name] || {};
+      integration.fields.forEach((field) => {
+        if (integrationDrafts[integration.name][field.key] === undefined) {
+          integrationDrafts[integration.name][field.key] =
+            field.secret ? "" : (field.value || "");
+        }
+      });
+    });
+  } catch {
+    integrationSettingsData = false;
+  }
+  renderIntegrationSettings();
+}
+
+function renderIntegrationSettings() {
+  const container = $("integrationSettings");
+  if (integrationSettingsData === null) {
+    container.textContent = "Loading…";
+    return;
+  }
+  if (integrationSettingsData === false) {
+    container.textContent =
+      "Integration settings are unavailable on this server.";
+    return;
+  }
+  container.innerHTML = integrationSettingsData.map((integration) => {
+    const fieldsDisabled = featuresLocked || integration.locked
+      || !integration.enabled;
+    const result = integrationResults[integration.name];
+    return `<section class="integration-card"
+        data-testid="integration-${escapeHtml(integration.name)}">
+      <h3>${escapeHtml(integration.label)}
+        <span class="tag">${integration.enabled ? "enabled" : "disabled"}</span>
+        <span class="tag">${integration.configured
+          ? "configured" : "not configured"}</span></h3>
+      ${integration.enabled ? "" : `<p class="hint">Enable the
+        ${escapeHtml(integration.label)} toggle above to edit these
+        settings.</p>`}
+      ${integration.fields.map((field) => `
+      <label data-testid="integration-field-${escapeHtml(integration.name)}-${escapeHtml(field.key)}">${escapeHtml(field.label)}
+        <input type="${field.secret ? "password" : "text"}"
+          autocomplete="off"
+          data-integration-field="${escapeHtml(integration.name)}"
+          data-field-key="${escapeHtml(field.key)}"
+          placeholder="${escapeHtml(field.secret
+            ? "Leave blank to keep current" : (field.placeholder || ""))}"
+          value="${escapeHtml(integrationDrafts[integration.name]?.[field.key] ?? "")}"
+          ${fieldsDisabled ? "disabled" : ""} />
+      </label>
+      <div class="field-meta">
+        ${field.configured ? '<span class="tag">configured</span>' : ""}
+        ${field.source && field.source !== "none"
+          ? `<span class="hint">Source: ${escapeHtml(field.source)}</span>`
+          : ""}
+      </div>`).join("")}
+      <div class="actions">
+        <button class="primary" type="button"
+          data-testid="integration-save-${escapeHtml(integration.name)}"
+          data-integration-save="${escapeHtml(integration.name)}"
+          ${fieldsDisabled ? "disabled" : ""}>Save</button>
+        <button type="button"
+          data-testid="integration-test-${escapeHtml(integration.name)}"
+          data-integration-test="${escapeHtml(integration.name)}"
+          ${fieldsDisabled ? "disabled" : ""}>Test connection</button>
+        <button type="button"
+          data-testid="integration-clear-${escapeHtml(integration.name)}"
+          data-integration-clear="${escapeHtml(integration.name)}"
+          ${featuresLocked || integration.locked
+            ? "disabled" : ""}>Clear saved</button>
+        <span role="status"
+          data-testid="integration-result-${escapeHtml(integration.name)}">${
+          result ? `${result.ok ? "✓" : "✗"} ${escapeHtml(result.detail
+            || (result.ok ? "Connection OK" : "Connection failed"))}`
+            : ""}</span>
+      </div>
+    </section>`;
+  }).join("");
+  container.querySelectorAll("[data-integration-field]").forEach((input) => {
+    input.addEventListener("input", () => {
+      integrationDrafts[input.dataset.integrationField] =
+        integrationDrafts[input.dataset.integrationField] || {};
+      const drafts = integrationDrafts[input.dataset.integrationField];
+      drafts[input.dataset.fieldKey] = input.value;
+    });
+  });
+  container.querySelectorAll("[data-integration-save]").forEach((button) => {
+    button.addEventListener("click", () =>
+      saveIntegration(button.dataset.integrationSave, false));
+  });
+  container.querySelectorAll("[data-integration-clear]").forEach((button) => {
+    button.addEventListener("click", () =>
+      saveIntegration(button.dataset.integrationClear, true));
+  });
+  container.querySelectorAll("[data-integration-test]").forEach((button) => {
+    button.addEventListener("click", () =>
+      testIntegration(button.dataset.integrationTest));
+  });
+}
+
+async function saveIntegration(name, clearAll) {
+  const integration = (integrationSettingsData || [])
+    .find((item) => item.name === name);
+  if (!integration) return;
+  const drafts = integrationDrafts[name] || {};
+  const fields = {};
+  if (!clearAll) {
+    integration.fields.forEach((field) => {
+      const value = drafts[field.key] ?? "";
+      if (!field.secret || value) fields[field.key] = value;
+    });
+  }
+  try {
+    const response = await apiFetch(`/api/integration-settings/${name}`, {
+      method: "PUT",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        fields,
+        clear: clearAll ? integration.fields.map((field) => field.key) : [],
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.detail || `Request failed (${response.status})`);
+    }
+    integration.fields.forEach((field) => {
+      if (field.secret || clearAll) {
+        integrationDrafts[name][field.key] = "";
+      }
+    });
+    $("status").textContent = clearAll
+      ? `Saved ${integration.label} settings cleared.`
+      : `${integration.label} settings saved.`;
+    await loadFeatures(); // also refreshes integration settings
+  } catch (error) {
+    $("status").textContent =
+      `Could not save ${integration.label}: ${error.message}`;
+  }
+}
+
+async function testIntegration(name) {
+  const integration = (integrationSettingsData || [])
+    .find((item) => item.name === name);
+  try {
+    const response = await apiFetch(
+      `/api/integration-settings/${name}/test`, {method: "POST"});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok && data.ok === undefined) {
+      throw new Error(data.detail || `Request failed (${response.status})`);
+    }
+    integrationResults[name] = {ok: Boolean(data.ok),
+      detail: data.detail || ""};
+  } catch (error) {
+    integrationResults[name] = {ok: false, detail: error.message};
+  }
+  const result = integrationResults[name];
+  const el = document.querySelector(
+    `[data-testid="integration-result-${name}"]`);
+  if (el) {
+    el.textContent = `${result.ok ? "✓" : "✗"} ${result.detail
+      || (result.ok ? "Connection OK" : "Connection failed")}`;
+  }
+  if (integration) {
+    $("status").textContent =
+      `${integration.label} connection ${result.ok ? "OK" : "failed"}.`;
+  }
+}
+
 buildTypeChips();
 $("apiKey").value = sessionStorage.getItem("qaAgentApiKey") || "";
 $("apiKey").addEventListener("change", () => {
@@ -915,6 +1439,32 @@ document.querySelectorAll("[data-export]").forEach((button) =>
 document.querySelectorAll("[data-push]").forEach((button) =>
   button.addEventListener("click", () => pushCases(button.dataset.push)));
 $("duplicatesBtn").addEventListener("click", checkDuplicates);
+$("saveDraftBtn").addEventListener("click", saveDraft);
+$("enhanceBtn").addEventListener("click", () => enhanceCases("enhance"));
+$("appendBtn").addEventListener("click", () => enhanceCases("append"));
+$("addCaseBtn").addEventListener("click", addManualCase);
+$("unsavedSave").addEventListener("click", async () => {
+  if (await saveDraft()) {
+    const next = pendingView;
+    pendingView = null;
+    $("unsavedOverlay").hidden = true;
+    if (next) showView(next);
+  }
+});
+$("unsavedDiscard").addEventListener("click", () => {
+  const next = pendingView;
+  pendingView = null;
+  $("unsavedOverlay").hidden = true;
+  discardDraft();
+  if (next) showView(next);
+});
+$("unsavedStay").addEventListener("click", () => {
+  pendingView = null;
+  $("unsavedOverlay").hidden = true;
+});
+window.addEventListener("beforeunload", (event) => {
+  if (isDirty()) event.preventDefault();
+});
 document.querySelectorAll("[data-source-enable]").forEach((checkbox) => {
   checkbox.addEventListener("change", renderSourceState);
 });
@@ -941,17 +1491,21 @@ renderSourceChips();
   $(id).addEventListener("input", render));
 
 try {
-  const saved = JSON.parse(localStorage.getItem("lastGeneration") || "null");
+  const draft = JSON.parse(localStorage.getItem("ai-qa-draft") || "null");
+  const saved = draft?.test_cases?.length ? draft
+    : JSON.parse(localStorage.getItem("lastGeneration") || "null");
   if (saved && saved.test_cases && saved.test_cases.length) {
     current = saved;
     render();
-    $("status").textContent = "Restored your last generated set.";
+    $("status").textContent = draft?.test_cases?.length
+      ? "Restored your saved draft." : "Restored your last generated set.";
   }
 } catch { /* ignore corrupt local storage */ }
+updateDirtyUI();
 
 
 // Product shell navigation: one view per task.
 document.querySelectorAll("[data-nav]").forEach((button) => {
-  button.addEventListener("click", () => showView(button.dataset.nav));
+  button.addEventListener("click", () => requestView(button.dataset.nav));
 });
 applyFeatureVisibility();

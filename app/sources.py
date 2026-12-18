@@ -11,13 +11,14 @@ generation request as normalised dicts::
 This module merges them with the manual requirement into labelled
 context blocks for the generator, derives honest deterministic
 traceability per case type, and builds bug links from configured
-environment base URLs (never from request data).
+(saved or environment) base URLs (never from request data).
 """
 
 from __future__ import annotations
 
-import os
 import re
+
+from .integration_settings import get_setting
 
 SOURCE_TYPES = ("jira", "azure_devops", "figma")
 SOURCE_LABELS = {"jira": "JIRA", "azure_devops": "AZURE", "figma": "FIGMA"}
@@ -129,11 +130,11 @@ def bug_url(bug_id: str) -> str:
     if not value:
         return ""
     if _JIRA_KEY.match(value):
-        base = os.getenv("JIRA_BASE_URL", "").rstrip("/")
+        base = get_setting("JIRA_BASE_URL").rstrip("/")
         return f"{base}/browse/{value.upper()}" if base else ""
     if value.isdigit():
-        org = os.getenv("AZURE_DEVOPS_ORG", "").strip()
-        project = os.getenv("AZURE_DEVOPS_PROJECT", "").strip()
+        org = get_setting("AZURE_DEVOPS_ORG").strip()
+        project = get_setting("AZURE_DEVOPS_PROJECT").strip()
         if org and project:
             return (f"https://dev.azure.com/{org}/{project}"
                     f"/_workitems/edit/{value}")

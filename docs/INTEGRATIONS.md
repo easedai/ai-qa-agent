@@ -203,10 +203,25 @@ curl -X POST http://127.0.0.1:8000/api/cases/duplicates \
 
 ## Security notes
 
-- Credentials are read from environment variables only — never accepted
+- Credentials resolve saved (Settings → Integrations, ADR-0021) →
+  environment variables; secrets are write-only and never returned by
+  the API, and production mode locks editing. Originally
+  environment-only (ADR-0006); see ADR-0021 for the change and its
+  plaintext-local-DB caveat. Credentials are never accepted
   in API requests, never returned by status endpoints, never logged.
 - Persisted toggle overrides are intended for local/demo use; set
   `QA_AGENT_ENV=production` when deployed so toggles are env-only
   (saved overrides ignored), enable `FEATURE_AUTH` with a strong
   `QA_AGENT_API_KEY`,
   and serve over TLS (see the README production checklist, ADR-0016).
+
+## Integration settings UI (ADR-0021, v1.8.0)
+
+`GET /api/integration-settings` lists every integration and LLM
+provider with editable fields; secret values are never returned
+(only `configured` + `source`). `PUT /api/integration-settings/{name}`
+saves fields (blank secret keeps the current value; `clear` removes
+saved values), locked with 403 in production mode.
+`POST /api/integration-settings/{name}/test` runs a lightweight
+authenticated ping and returns `{ok, detail}` with no secrets.
+Resolution everywhere is saved → environment → default.

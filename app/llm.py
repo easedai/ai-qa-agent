@@ -39,6 +39,7 @@ from urllib.parse import quote
 import httpx
 
 from .features import is_enabled
+from .integration_settings import get_setting
 
 PROVIDER_FEATURES = {
     "openai": "llm_openai",
@@ -65,7 +66,7 @@ class LLMResponse:
 
 
 def _missing(*names: str) -> list[str]:
-    return [name for name in names if not os.getenv(name)]
+    return [name for name in names if not get_setting(name)]
 
 
 class BaseProvider:
@@ -95,13 +96,13 @@ class OpenAICompatibleProvider(BaseProvider):
 
     @property
     def model(self) -> str:
-        return os.getenv("AI_MODEL", "gpt-4o-mini")
+        return get_setting("AI_MODEL", "gpt-4o-mini")
 
     def generate_json(self, prompt: str) -> LLMResponse:
-        base_url = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        base_url = get_setting("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         response = self._client.post(
             f"{base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {os.environ['AI_API_KEY']}"},
+            headers={"Authorization": f"Bearer {get_setting('AI_API_KEY')}"},
             json={
                 "model": self.model,
                 "messages": [{"role": "user", "content": prompt}],
@@ -122,15 +123,15 @@ class AnthropicProvider(BaseProvider):
 
     @property
     def model(self) -> str:
-        return os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+        return get_setting("ANTHROPIC_MODEL", "claude-sonnet-4-5")
 
     def generate_json(self, prompt: str) -> LLMResponse:
-        base_url = os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
+        base_url = get_setting("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
         response = self._client.post(
             f"{base_url}/v1/messages",
             headers={
-                "x-api-key": os.environ["ANTHROPIC_API_KEY"],
-                "anthropic-version": os.getenv("ANTHROPIC_VERSION", "2023-06-01"),
+                "x-api-key": get_setting("ANTHROPIC_API_KEY"),
+                "anthropic-version": get_setting("ANTHROPIC_VERSION", "2023-06-01"),
                 "content-type": "application/json",
             },
             json={
@@ -157,16 +158,16 @@ class AzureFoundryProvider(BaseProvider):
 
     @property
     def model(self) -> str:
-        return os.getenv("AZURE_OPENAI_DEPLOYMENT", "")
+        return get_setting("AZURE_OPENAI_DEPLOYMENT")
 
     def generate_json(self, prompt: str) -> LLMResponse:
-        endpoint = os.environ["AZURE_OPENAI_ENDPOINT"].rstrip("/")
-        deployment = quote(os.environ["AZURE_OPENAI_DEPLOYMENT"], safe="")
-        api_version = os.getenv("AZURE_OPENAI_API_VERSION", "2024-10-21")
+        endpoint = get_setting("AZURE_OPENAI_ENDPOINT").rstrip("/")
+        deployment = quote(get_setting("AZURE_OPENAI_DEPLOYMENT"), safe="")
+        api_version = get_setting("AZURE_OPENAI_API_VERSION", "2024-10-21")
         response = self._client.post(
             f"{endpoint}/openai/deployments/{deployment}/chat/completions"
             f"?api-version={api_version}",
-            headers={"api-key": os.environ["AZURE_OPENAI_API_KEY"]},
+            headers={"api-key": get_setting("AZURE_OPENAI_API_KEY")},
             json={
                 "messages": [{"role": "user", "content": prompt}],
                 "response_format": {"type": "json_object"},
@@ -236,11 +237,11 @@ class BedrockProvider(BaseProvider):
 
     @property
     def model(self) -> str:
-        return os.getenv("BEDROCK_MODEL_ID", "")
+        return get_setting("BEDROCK_MODEL_ID")
 
     def generate_json(self, prompt: str) -> LLMResponse:
-        region = os.environ["AWS_REGION"]
-        model_id = quote(os.environ["BEDROCK_MODEL_ID"], safe="")
+        region = get_setting("AWS_REGION")
+        model_id = quote(get_setting("BEDROCK_MODEL_ID"), safe="")
         url = f"https://bedrock-runtime.{region}.amazonaws.com/model/{model_id}/converse"
         body = json.dumps({
             "system": [{"text": "Respond with valid JSON only. "
@@ -250,9 +251,9 @@ class BedrockProvider(BaseProvider):
         }).encode()
         headers = _sigv4_headers(
             method="POST", url=url, body=body, region=region, service="bedrock",
-            access_key=os.environ["AWS_ACCESS_KEY_ID"],
-            secret_key=os.environ["AWS_SECRET_ACCESS_KEY"],
-            session_token=os.getenv("AWS_SESSION_TOKEN", ""),
+            access_key=get_setting("AWS_ACCESS_KEY_ID"),
+            secret_key=get_setting("AWS_SECRET_ACCESS_KEY"),
+            session_token=get_setting("AWS_SESSION_TOKEN"),
         )
         response = self._client.post(url, headers=headers, content=body)
         response.raise_for_status()
@@ -289,15 +290,15 @@ class GitHubModelsProvider(BaseProvider):
 
     @classmethod
     def configured(cls) -> bool:
-        return bool(os.getenv("GITHUB_MODELS_TOKEN") or os.getenv("GITHUB_TOKEN"))
+        return bool(get_setting("GITHUB_MODELS_TOKEN") or get_setting("GITHUB_TOKEN"))
 
     @property
     def model(self) -> str:
-        return os.getenv("GITHUB_MODEL", "openai/gpt-4o-mini")
+        return get_setting("GITHUB_MODEL", "openai/gpt-4o-mini")
 
     def generate_json(self, prompt: str) -> LLMResponse:
-        token = os.getenv("GITHUB_MODELS_TOKEN") or os.environ["GITHUB_TOKEN"]
-        endpoint = os.getenv(
+        token = get_setting("GITHUB_MODELS_TOKEN") or get_setting("GITHUB_TOKEN")
+        endpoint = get_setting(
             "GITHUB_MODELS_ENDPOINT",
             "https://models.github.ai/inference/chat/completions")
         response = self._client.post(

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -16,7 +17,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import analytics, hardening, storage
+from . import analytics, hardening, integration_settings, storage
 from .agent import QAAgent, list_skills
 from .duplicates import DEFAULT_THRESHOLD, find_duplicates
 from .features import (
@@ -47,7 +48,7 @@ app = FastAPI(
     title="AI QA Agent",
     description="QA agent with reusable skills: turn requirements into reviewed "
                 "test cases, coverage analysis and Playwright automation.",
-    version="1.7.0",
+    version="1.8.0",
 )
 
 
@@ -150,6 +151,7 @@ def _enrich_cases(data: dict) -> dict:
             "bug_url": case.get("bug_url") or bug_url(case.get("bug_id", "")),
             "executed_by": case.get("executed_by", ""),
             "executed_at": case.get("executed_at", ""),
+            "origin": case.get("origin", ""),
         })
     return {**data, "test_cases": cases,
             "execution_summary": execution_summary(cases)}
@@ -588,6 +590,456 @@ def xray_push(payload: PushCasesRequest) -> dict:
     return _integration_client("xray").push_cases(_cases_to_push(payload))
 
 
+
+
+# ---------------------------------------------------------------------------
+# Integration settings: saved credentials (app.integration_settings)
+#
+# Resolution is saved value -> environment variable. Secrets are never
+# returned (only configured/source). Saving is locked in deployed mode,
+# like feature toggles; the audit middleware records method/path/status
+# only, never request bodies, so saved secrets cannot land in the log.
+# ---------------------------------------------------------------------------
+
+class IntegrationSettingsRequest(BaseModel):
+    fields: dict[str, str] = Field(
+        default_factory=dict,
+        description="Env-var name -> new value. A blank secret keeps "
+                    "the current saved value; a blank non-secret "
+                    "removes the saved value (env fallback).")
+    clear: list[str] = Field(
+        default_factory=list,
+        description="Env-var names whose saved values to remove.")
+
+
+def _integration_or_404(name: str) -> None:
+    if name not in integration_settings.INTEGRATIONS:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Unknown integration: {name}. Available: "
+                   + ", ".join(integration_settings.INTEGRATIONS))
+
+
+@app.get("/api/integration-settings")
+def get_integration_settings() -> dict:
+    """All integrations + LLM providers with per-field status.
+
+    Field shape: {key, label, secret, required, placeholder,
+    configured, source: saved|env|none, value} where value is the
+    effective non-secret value and always "" for secrets.
+    """
+    return {"integrations": integration_settings.all_integration_status(),
+            "locked": deployed_mode()}
+
+
+@app.put("/api/integration-settings/{name}")
+def put_integration_settings(name: str,
+                             payload: IntegrationSettingsRequest) -> dict:
+    """Save settings for one integration; returns its status.
+
+    404 unknown integration, 403 in deployed mode (env-only there),
+    422 unknown field key.
+    """
+    _integration_or_404(name)
+    if deployed_mode():
+        raise HTTPException(
+            status_code=403,
+            detail="Integration settings are locked in deployed mode "
+                   "(QA_AGENT_ENV=production) and are controlled by "
+                   "environment variables only. Change the environment "
+                   "and restart to change credentials.")
+    try:
+        return integration_settings.save_settings(
+            name, fields=payload.fields, clear=payload.clear)
+    except integration_settings.UnknownField as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/integration-settings/{name}/test")
+def test_integration_settings(name: str) -> dict:
+    """Lightweight connection test: {ok, detail}, never secrets.
+
+    404 unknown integration, 403 when its toggle is off, 503 naming
+    the missing env vars when not configured. Otherwise one cheap
+    authenticated request (Slack webhook is presence-only).
+    """
+    _integration_or_404(name)
+    if not is_enabled(name):
+        raise HTTPException(
+            status_code=403,
+            detail=f"The {name} integration is disabled. "
+                   f"Enable it with FEATURE_{name.upper()}=true or "
+                   f"POST /api/features/{name}.")
+    missing = integration_settings.missing_fields(name)
+    if missing:
+        label = integration_settings.INTEGRATIONS[name].label
+        raise HTTPException(
+            status_code=503,
+            detail=f"{label} is enabled but not configured. "
+                   f"Set: {', '.join(missing)}")
+    # Called through the module so tests can patch
+    # app.integration_settings.ping_integration.
+    return integration_settings.ping_integration(name)
+
+
+# ---------------------------------------------------------------------------
+# Enhance / append test cases with additional information
+# ---------------------------------------------------------------------------
+
+class EnhanceCasesRequest(BaseModel):
+    feature: str = Field(default="", max_length=120)
+    requirement: str = Field(default="", max_length=8000)
+    acceptance_criteria: str = Field(default="", max_length=8000)
+    test_cases: list[dict] = Field(default_factory=list)
+    additional_info: str = Field(default="", max_length=20000)
+    # Attached Jira/Azure DevOps/Figma sources (same shape as
+    # /api/generate); non-dict entries are ignored by normalisation.
+    sources: list = Field(default_factory=list, max_length=10)
+    mode: str = Field(default="enhance", pattern="^(enhance|append)$")
+    count: int | None = Field(
+        default=None, ge=1, le=50,
+        description="Append: max new cases (default 5). "
+                    "Enhance: cap on derived cases added.")
+    test_types: list[str] | None = None
+
+
+_CLAUSE_TYPE_KEYWORDS = (
+    ("security", ("unauthorized", "unauthorised", "permission", "password",
+                  "token", "session", "security", "encrypt", "xss",
+                  "injection", "access denied", "role-based", "rbac",
+                  "authentication", "lockout", "otp", "two-factor", "2fa")),
+    ("api", ("api", "endpoint", "request", "response", "status code",
+             "payload", "json", "http", "429", "401", "403", "404", "500")),
+    ("ui", ("button", "screen", "page", "display", "visible", "layout",
+            "click", "form", "dropdown", "modal", "label", "responsive",
+            "banner", "message is shown", "shows", "shown")),
+    ("negative", ("invalid", "error", "fail", "reject", "empty", "missing",
+                  "not allowed", "exceeds", "duplicate", "expired",
+                  "expires", "blocked", "denied")),
+)
+
+
+def _info_clauses(additional_info: str) -> list[str]:
+    """Split additional info into clauses (lines, bullets, sentences)."""
+    clauses: list[str] = []
+    seen: set[str] = set()
+    for line in additional_info.splitlines():
+        line = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", line).strip()
+        for part in re.split(r";\s*|(?<=[.!?])\s+", line):
+            clause = part.strip(" \t.!?")
+            key = clause.lower()
+            if len(clause) >= 10 and key not in seen:
+                seen.add(key)
+                clauses.append(clause)
+    if not clauses and additional_info.strip():
+        clauses = [additional_info.strip()[:300]]
+    return clauses[:10]
+
+
+def _clause_type(clause: str) -> str:
+    lowered = f" {clause.lower()} "
+    for case_type, keywords in _CLAUSE_TYPE_KEYWORDS:
+        if any(keyword in lowered for keyword in keywords):
+            return case_type
+    return "functional"
+
+
+def _next_case_number(test_cases: list[dict]) -> int:
+    highest = 0
+    for case in test_cases:
+        match = re.search(r"(\d+)$", str(case.get("id", "")))
+        if match:
+            highest = max(highest, int(match.group(1)))
+    return highest + 1
+
+
+def _relevant_clause(case: dict, clauses: list[str]) -> str:
+    """Clause with the most keyword overlap with a case (else first)."""
+    case_words = set(re.findall(
+        r"[a-z0-9]+",
+        f"{case.get('title', '')} {case.get('expected_result', '')}".lower()))
+    best, best_overlap = clauses[0], -1
+    for clause in clauses:
+        overlap = len(case_words
+                      & set(re.findall(r"[a-z0-9]+", clause.lower())))
+        if overlap > best_overlap:
+            best, best_overlap = clause, overlap
+    return best
+
+
+def _enhance_cases(payload: EnhanceCasesRequest, feature: str,
+                   sources: list[dict]) -> dict:
+    info = payload.additional_info.strip()
+    if not info:
+        raise HTTPException(
+            status_code=422,
+            detail="additional_info is required for mode=enhance.")
+    clauses = _info_clauses(info)
+    cap = payload.count or len(clauses)
+
+    # Enrich existing cases deterministically, referencing the info.
+    enriched = []
+    for original in payload.test_cases:
+        case = {**original}
+        clause = _relevant_clause(case, clauses)
+        steps = case.get("steps") or []
+        if isinstance(steps, str):
+            steps = [steps]
+        steps = [str(step) for step in steps]
+        verify_step = f"Verify the additional information: {clause}"
+        if not any(clause.lower() in step.lower() for step in steps):
+            steps.append(verify_step)
+        case["steps"] = steps
+        expected = str(case.get("expected_result", "")).strip()
+        if clause.lower() not in expected.lower():
+            addition = f"Additional information is honoured: {clause}."
+            case["expected_result"] = (
+                f"{expected} {addition}".strip() if expected else addition)
+        tags = [str(tag) for tag in case.get("tags") or []]
+        if "enhanced" not in tags:
+            tags.append("enhanced")
+        case["tags"] = tags
+        case_sources = [str(s) for s in case.get("sources") or []]
+        if "enhanced" not in case_sources:
+            case_sources.append("enhanced")
+        case["sources"] = case_sources
+        case["origin"] = case.get("origin") or "original"
+        case["enhanced"] = True
+        enriched.append(case)
+
+    # Added cases: try the LLM when one is configured; any failure or
+    # all-duplicate result falls back to deterministic clause cases.
+    added: list[dict] = []
+    engine = "demo"
+    note = ("Existing cases enriched and new cases derived "
+            "deterministically from the additional information "
+            "(offline demo engine).")
+    if selected_provider_name():
+        try:
+            result = generate(
+                feature=feature,
+                requirement=(payload.requirement.strip()
+                             + "\n\nAdditional information:\n" + info).strip(),
+                criteria_text=payload.acceptance_criteria.strip(),
+                test_types=payload.test_types,
+                max_cases=min(50, cap + len(enriched) + 5),
+                engine="llm",
+                sources=sources,
+            )
+        except Exception:  # generate() already falls back; be safe
+            result = None
+        if result is not None and result.engine.startswith("llm:"):
+            for candidate in result.to_dict()["test_cases"]:
+                if len(added) >= cap:
+                    break
+                if find_duplicates([candidate], existing=enriched + added,
+                                   threshold=0.6)["duplicate_count"]:
+                    continue
+                added.append(candidate)
+            if added:
+                engine = result.engine
+                note = ("Existing cases enriched deterministically from "
+                        "the additional information; added cases "
+                        f"generated by {result.engine} and de-duplicated "
+                        "against the existing cases.")
+            else:
+                note = ("LLM returned no non-duplicate cases; existing "
+                        "cases enriched and new cases derived "
+                        "deterministically from the additional "
+                        "information (offline demo engine).")
+        elif result is not None and result.warning:
+            note = (f"{result.warning} Existing cases enriched and new "
+                    "cases derived deterministically from the "
+                    "additional information.")
+
+    if not added:
+        existing_titles = {str(case.get("title", "")).lower()
+                           for case in enriched}
+        slug = feature.lower().replace(" ", "-")
+        for clause in clauses[:cap]:
+            case_type = _clause_type(clause)
+            title = f"Verify {clause[0].lower() + clause[1:]}"[:160]
+            if title.lower() in existing_titles:
+                continue
+            added.append({
+                "id": "",
+                "title": title,
+                "type": case_type,
+                "priority": "High" if case_type == "security" else "Medium",
+                "preconditions": (
+                    f"User is on the {feature} feature. "
+                    f"Additional information: {clause}."),
+                "steps": [
+                    f"Set up {feature} with data relevant to: {clause}",
+                    f"Exercise the scenario described: {clause}",
+                    "Observe the result and any error or state changes",
+                ],
+                "test_data": f"Data exercising: {clause}",
+                "expected_result": (
+                    "The behaviour matches the additional "
+                    f"information: {clause}."),
+                "tags": [slug, case_type, "enhanced"],
+                "sources": ["enhanced"],
+                "origin": "enhanced",
+            })
+
+    number = _next_case_number(enriched)
+    for case in added:
+        case["id"] = f"TC-{number:03d}"
+        number += 1
+        case["sources"] = ["enhanced"]
+        case["origin"] = "enhanced"
+        tags = [str(tag) for tag in case.get("tags") or []]
+        if "enhanced" not in tags:
+            tags.append("enhanced")
+        case["tags"] = tags
+
+    test_cases = _enrich_cases(
+        {"test_cases": enriched + added})["test_cases"]
+    return {
+        "feature": feature,
+        "mode": "enhance",
+        "test_cases": test_cases,
+        "added_cases": test_cases[len(enriched):],
+        "engine": engine,
+        "note": note,
+    }
+
+
+def _append_cases(payload: EnhanceCasesRequest, feature: str,
+                  sources: list[dict]) -> dict:
+    count = payload.count or 5
+    info = payload.additional_info.strip()
+    requirement = payload.requirement.strip()
+    if info:
+        requirement = (requirement + "\n\nAdditional information:\n"
+                       + info).strip()
+    if (not payload.feature.strip() and len(requirement) < 10
+            and not sources):
+        raise HTTPException(
+            status_code=422,
+            detail="Provide a feature, requirement or additional_info "
+                   "to generate more cases from.")
+    result = generate(
+        feature=feature,
+        requirement=requirement,
+        criteria_text=payload.acceptance_criteria.strip(),
+        test_types=payload.test_types,
+        # Generate a larger pool so de-duplication still leaves
+        # `count` genuinely new cases where possible.
+        max_cases=min(50, max(count * 4, count + 10, 20)),
+        engine="auto",
+        sources=sources,
+    )
+    existing = [{**case, "origin": case.get("origin") or "original"}
+                for case in payload.test_cases]
+    added: list[dict] = []
+    for candidate in result.to_dict()["test_cases"]:
+        if len(added) >= count:
+            break
+        if find_duplicates([candidate], existing=existing + added,
+                           threshold=0.6)["duplicate_count"]:
+            continue
+        candidate["origin"] = "appended"
+        added.append(candidate)
+    number = _next_case_number(existing)
+    for case in added:
+        case["id"] = f"TC-{number:03d}"
+        number += 1
+    note = (f"Generated with the {result.engine} engine and "
+            "de-duplicated against the existing cases "
+            "(similarity threshold 0.6); added_cases holds only the "
+            "new cases.")
+    if result.warning:
+        note = f"{result.warning} {note}"
+    if len(added) < count:
+        note += (f" Only {len(added)} non-duplicate case(s) were "
+                 f"available (requested {count}).")
+    test_cases = _enrich_cases(
+        {"test_cases": existing + added})["test_cases"]
+    return {
+        "feature": feature,
+        "mode": "append",
+        "test_cases": test_cases,
+        "added_cases": test_cases[len(existing):],
+        "engine": result.engine,
+        "note": note,
+    }
+
+
+@app.post("/api/cases/enhance")
+def enhance_cases(payload: EnhanceCasesRequest) -> dict:
+    """Enhance existing cases with additional info, or append new ones.
+
+    ``mode=enhance`` (additional_info required): existing cases are
+    enriched referencing the info and new clause-derived cases are
+    added (origin/sources "enhanced"); an LLM is attempted for the
+    added cases when configured, with deterministic fallback.
+    ``mode=append`` (test_cases may be empty): more cases are
+    generated from requirement + additional_info, de-duplicated
+    against the existing cases; added_cases holds only the new ones
+    (origin "appended", up to count, default 5). In both modes
+    test_cases is the full resulting list. Response:
+    {feature, mode, test_cases, added_cases, engine, note}.
+    """
+    sources = normalise_sources(
+        [source for source in payload.sources
+         if isinstance(source, dict)])
+    feature = payload.feature.strip() or "Feature"
+    if payload.mode == "append":
+        return _append_cases(payload, feature, sources)
+    return _enhance_cases(payload, feature, sources)
+
+
+# ---------------------------------------------------------------------------
+# Draft save: persist the current (possibly edited/enhanced) case set
+# ---------------------------------------------------------------------------
+
+class DraftSaveRequest(BaseModel):
+    feature: str = Field(..., min_length=2, max_length=120)
+    requirement: str = Field(default="", max_length=8000)
+    acceptance_criteria: str = Field(default="", max_length=8000)
+    test_cases: list[dict] = Field(default_factory=list)
+    sources: list = Field(default_factory=list, max_length=10)
+    project_id: int | None = None
+
+
+@app.post("/api/drafts", status_code=201)
+def save_draft(payload: DraftSaveRequest) -> dict:
+    """Persist a draft run (kind=draft, cases status=draft).
+
+    Returns {run_id, project_id, kind, feature, test_cases,
+    execution_summary} with cases enriched (db_id/status/version,
+    origin/sources/execution preserved). 403 when persistence is off.
+    """
+    _require_persistence()
+    # Attached-source dicts are normalised; plain source refs
+    # (e.g. "JIRA:QA-123") are preserved as-is on the draft run.
+    sources = normalise_sources(
+        [source for source in payload.sources
+         if isinstance(source, dict)])
+    sources += [source for source in payload.sources
+                if isinstance(source, str) and source.strip()]
+    saved = storage.save_run(
+        kind="draft",
+        feature=payload.feature.strip(),
+        requirement=payload.requirement.strip(),
+        acceptance_criteria=payload.acceptance_criteria.strip(),
+        engine="draft",
+        test_cases=payload.test_cases,
+        project_id=payload.project_id,
+        sources=sources,
+    )
+    enriched = _enrich_cases({"test_cases": saved["test_cases"]})
+    return {
+        "run_id": saved["run_id"],
+        "project_id": saved["project_id"],
+        "kind": "draft",
+        "feature": payload.feature.strip(),
+        "sources": sources,
+        "test_cases": enriched["test_cases"],
+        "execution_summary": enriched["execution_summary"],
+    }
 
 
 # ---------------------------------------------------------------------------

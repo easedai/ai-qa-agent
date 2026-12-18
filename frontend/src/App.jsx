@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
@@ -20,6 +20,7 @@ import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Divider} from '@astryxdesign/core/Divider';
 import {Avatar} from '@astryxdesign/core/Avatar';
+import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 
 const ALL_TYPES = [
   'functional', 'negative', 'boundary', 'ui',
@@ -111,6 +112,56 @@ function download(filename, content, type) {
   URL.revokeObjectURL(link.href);
 }
 
+// Coverage is derived from the cases on screen so edits, manual adds
+// and enhance/append keep the summary honest without a server round-trip.
+function coverageFor(cases) {
+  const byType = {};
+  const byPriority = {};
+  cases.forEach((tc) => {
+    byType[tc.type] = (byType[tc.type] || 0) + 1;
+    byPriority[tc.priority] = (byPriority[tc.priority] || 0) + 1;
+  });
+  return {total: cases.length, by_type: byType, by_priority: byPriority};
+}
+
+// Distinct nav icons (Astryx's built-in set has no sparkles/person/
+// chart, so these are small inline stroke SVGs passed as ReactNodes).
+function navIcon(paths) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true">{paths}</svg>
+  );
+}
+const NAV_ICONS = {
+  // Sparkles/wand: generate.
+  generate: navIcon(<>
+    <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+    <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+  </>),
+  // Robot head: QA agent.
+  agent: navIcon(<>
+    <rect x="4" y="8" width="16" height="11" rx="2" />
+    <path d="M12 8V4M8 4h8" /><circle cx="9" cy="13" r="1" fill="currentColor" />
+    <circle cx="15" cy="13" r="1" fill="currentColor" />
+    <path d="M9 17h6" />
+  </>),
+  // Braces: OpenAPI contract.
+  openapi: navIcon(<path d="M8 4c-2 0-3 1-3 3v3c0 1-1 2-2 2 1 0 2 1 2 2v3c0 2 1 3 3 3M16 4c2 0 3 1 3 3v3c0 1 1 2 2 2-1 0-2 1-2 2v3c0 2-1 3-3 3" />),
+  // Bar chart: analytics.
+  analytics: navIcon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />),
+  // Clock with arrow: history.
+  history: navIcon(<>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 3" />
+  </>),
+  // Sliders: settings.
+  settings: navIcon(<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6" />),
+  // Person: profile (always last in the nav).
+  profile: navIcon(<>
+    <circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" />
+  </>),
+};
+
 export default function App() {
   const [feature, setFeature] = useState('User login');
   const [requirement, setRequirement] = useState('');
@@ -119,6 +170,8 @@ export default function App() {
   const [maxCases, setMaxCases] = useState(20);
   const [status, setStatus] = useState(() => {
     try {
+      const draft = JSON.parse(localStorage.getItem('ai-qa-draft') || 'null');
+      if (draft?.test_cases?.length) return 'Restored your saved draft.';
       const saved = JSON.parse(localStorage.getItem('lastGeneration') || 'null');
       return saved?.test_cases?.length ? 'Restored your last generated set.' : '';
     } catch { return ''; }
@@ -126,6 +179,10 @@ export default function App() {
   const [engine, setEngine] = useState('Checking engine…');
   const [current, setCurrent] = useState(() => {
     try {
+      // A locally saved draft wins over the last generation; both are
+      // restored clean (they were explicitly saved / already seen).
+      const draft = JSON.parse(localStorage.getItem('ai-qa-draft') || 'null');
+      if (draft?.test_cases?.length) return draft;
       const saved = JSON.parse(localStorage.getItem('lastGeneration') || 'null');
       if (saved?.test_cases?.length) return saved;
     } catch { /* ignore corrupt local storage */ }
@@ -163,6 +220,33 @@ export default function App() {
   const [attachedSources, setAttachedSources] = useState([]);
   const [executionFilter, setExecutionFilter] = useState(null);
   const [executionDrafts, setExecutionDrafts] = useState({});
+  // Dirty tracking: a set of reasons, not one boolean. Fresh generation
+  // (even though the run auto-saves when persistence is on) is an
+  // unsaved *draft* until Save draft; enhance/append/manual/local
+  // edits add the same reason. A PATCH that saves one change (edit,
+  // approve/reject, execution) clears only that change's reason, so a
+  // still-unsaved draft stays dirty. History-load and Save draft clear
+  // every reason; Discard clears the cases entirely.
+  const [dirtyReasons, setDirtyReasons] = useState([]);
+  const dirty = dirtyReasons.length > 0;
+  const [pendingView, setPendingView] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState(null);
+  const [editError, setEditError] = useState('');
+  const [enhanceInfo, setEnhanceInfo] = useState('');
+  const [enhanceNote, setEnhanceNote] = useState('');
+  const [integrationSettings, setIntegrationSettings] = useState(null);
+  const [integrationDrafts, setIntegrationDrafts] = useState({});
+  const [integrationResults, setIntegrationResults] = useState({});
+
+  function markDirty(reason) {
+    setDirtyReasons((reasons) => (reasons.includes(reason)
+      ? reasons : [...reasons, reason]));
+  }
+  function clearDirty(reason) {
+    setDirtyReasons((reasons) => (reason
+      ? reasons.filter((item) => item !== reason) : []));
+  }
 
   async function loadFeatures() {
     try {
@@ -178,6 +262,29 @@ export default function App() {
       setFeatures([]);
     }
   }
+
+  const loadIntegrationSettings = useCallback(async () => {
+    try {
+      const response = await apiFetch('/api/integration-settings');
+      if (!response.ok) throw new Error('unavailable');
+      const data = await response.json();
+      setIntegrationSettings(data.integrations || []);
+      // Drafts: non-secret values prefilled, secrets always blank
+      // (blank on save means "keep current"). Typed values survive a
+      // reload (e.g. after toggling) unless they were just saved.
+      setIntegrationDrafts((drafts) => Object.fromEntries(
+        (data.integrations || []).map((integration) => [
+          integration.name,
+          Object.fromEntries(integration.fields.map((field) => [
+            field.key,
+            drafts[integration.name]?.[field.key]
+              ?? (field.secret ? '' : (field.value || '')),
+          ])),
+        ])));
+    } catch {
+      setIntegrationSettings(false);
+    }
+  }, []);
 
   useEffect(() => {
     apiFetch('/api/health')
@@ -221,7 +328,16 @@ export default function App() {
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error('off'))))
       .then((data) => setHistory(data.runs))
       .catch(() => setHistory(false));
-  }, []);
+    loadIntegrationSettings();
+  }, [loadIntegrationSettings]);
+
+  // Warn before leaving the page with unsaved changes.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   function payload() {
     return {
@@ -251,6 +367,300 @@ export default function App() {
   function remember(result) {
     setCurrent(result);
     localStorage.setItem('lastGeneration', JSON.stringify(result));
+  }
+
+  // Cases with any unsaved execution inputs merged in, so Save draft
+  // does not silently drop what the user typed.
+  function casesWithExecutionDrafts() {
+    return current.test_cases.map((tc) => {
+      const draft = executionDrafts[tc.db_id || tc.id];
+      return draft ? {...tc, ...draft} : tc;
+    });
+  }
+
+  async function saveDraft() {
+    const cases = casesWithExecutionDrafts();
+    if (!cases.length) {
+      setStatus('Nothing to save yet — generate test cases first.');
+      return false;
+    }
+    const body = {
+      feature: current.feature || feature.trim(),
+      requirement: requirement.trim(),
+      acceptance_criteria: criteria.trim(),
+      test_cases: cases,
+      sources: attachedSources.length
+        ? attachedSources : (current.sources || []),
+    };
+    const saveLocally = (why) => {
+      const draft = {...current, feature: body.feature,
+        test_cases: cases, sources: body.sources,
+        coverage: coverageFor(cases)};
+      localStorage.setItem('ai-qa-draft', JSON.stringify(draft));
+      remember(draft);
+      setExecutionDrafts({});
+      clearDirty();
+      setStatus(`Draft saved in this browser (${why}). ` +
+        'It will be restored on your next visit.');
+      return true;
+    };
+    if (!featureEnabled('persistence')) {
+      return saveLocally('persistence is off');
+    }
+    try {
+      const response = await apiFetch('/api/drafts', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      // Feature off / forbidden / endpoint absent: keep the draft
+      // locally instead of losing it.
+      if ([403, 404].includes(response.status)) {
+        return saveLocally(`server draft unavailable (${response.status})`);
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || `Request failed (${response.status})`);
+      }
+      localStorage.removeItem('ai-qa-draft');
+      remember({...current, feature: body.feature,
+        test_cases: data.test_cases || cases,
+        coverage: coverageFor(data.test_cases || cases),
+        run_id: data.run_id, project_id: data.project_id});
+      setExecutionDrafts({});
+      clearDirty();
+      loadHistory();
+      setStatus(`Draft saved${data.run_id ? ` as run #${data.run_id}` : ''} ` +
+        `(${(data.test_cases || cases).length} cases).`);
+      return true;
+    } catch (error) {
+      setStatus(`Could not save draft: ${error.message}`);
+      return false;
+    }
+  }
+
+  function discardDraft() {
+    setCurrent({feature: '', test_cases: []});
+    setAgent(null);
+    setOpenapiResult(null);
+    setExecutionDrafts({});
+    setEditingId(null);
+    setEditForm(null);
+    setEnhanceNote('');
+    localStorage.removeItem('ai-qa-draft');
+    localStorage.removeItem('lastGeneration');
+    clearDirty();
+    setStatus('Unsaved changes discarded.');
+  }
+
+  // Nav guard: leaving with unsaved changes asks first.
+  function requestView(nextView) {
+    if (nextView === view) return;
+    if (dirty) {
+      setPendingView(nextView);
+      return;
+    }
+    setView(nextView);
+    if (nextView === 'settings') loadIntegrationSettings();
+  }
+
+  function startEdit(tc) {
+    setEditingId(tc.id);
+    setEditError('');
+    setEditForm({
+      title: tc.title || '', type: tc.type || 'functional',
+      priority: tc.priority || 'Medium',
+      preconditions: tc.preconditions || '',
+      steps: (tc.steps || []).join('\n'),
+      test_data: tc.test_data || '',
+      expected_result: tc.expected_result || '',
+      tags: (tc.tags || []).join(', '),
+    });
+  }
+
+  async function saveEdit(tc) {
+    if (!editForm.title.trim() || !editForm.expected_result.trim()) {
+      setEditError('Title and expected result are required.');
+      return;
+    }
+    const fields = {
+      title: editForm.title.trim(), type: editForm.type,
+      priority: editForm.priority,
+      preconditions: editForm.preconditions.trim(),
+      steps: editForm.steps.split('\n').map((step) => step.trim())
+        .filter(Boolean),
+      test_data: editForm.test_data.trim(),
+      expected_result: editForm.expected_result.trim(),
+      tags: editForm.tags.split(',').map((tag) => tag.trim())
+        .filter(Boolean),
+    };
+    try {
+      let updated = {...tc, ...fields,
+        version: (tc.version || 1) + 1};
+      if (tc.db_id) {
+        const response = await apiFetch(`/api/cases/${tc.db_id}`, {
+          method: 'PATCH',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(fields),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.detail
+            || `Request failed (${response.status})`);
+        }
+        // Edited fields win locally; version/status come from server.
+        updated = {...tc, ...data, ...fields,
+          version: data.version || updated.version};
+        // This change is saved; an unsaved draft around it is not.
+        clearDirty(`edit:${tc.id}`);
+      } else {
+        markDirty('unsaved-draft');
+      }
+      const cases = current.test_cases.map((item) =>
+        item.id === tc.id ? updated : item);
+      remember({...current, test_cases: cases,
+        coverage: coverageFor(cases)});
+      setEditingId(null);
+      setEditForm(null);
+      setEditError('');
+      setStatus(`Case ${tc.id} saved (v${updated.version}).`);
+    } catch (error) {
+      setEditError(`Save failed: ${error.message}`);
+    }
+  }
+
+  function addManualCase() {
+    const used = new Set(current.test_cases.map((tc) => tc.id));
+    let number = current.test_cases.length + 1;
+    while (used.has(`TC-${String(number).padStart(3, '0')}`)) number += 1;
+    const tc = {
+      id: `TC-${String(number).padStart(3, '0')}`,
+      title: '', type: 'functional', priority: 'Medium',
+      preconditions: '', steps: [], test_data: '',
+      expected_result: '', tags: [], status: 'draft', version: 1,
+      origin: 'manual', execution_status: 'not_run',
+    };
+    const cases = [...current.test_cases, tc];
+    remember({...current, feature: current.feature || feature.trim(),
+      test_cases: cases, coverage: coverageFor(cases)});
+    setSearch('');
+    setTypeFilter(null);
+    setPriorityFilter(null);
+    setExecutionFilter(null);
+    markDirty('unsaved-draft');
+    startEdit(tc);
+    setStatus(`Manual case ${tc.id} added — fill it in and save.`);
+  }
+
+  async function enhanceCases(mode) {
+    if (!current.test_cases.length) {
+      setStatus('Generate test cases before enhancing them.');
+      return;
+    }
+    if (mode === 'enhance' && !enhanceInfo.trim()) {
+      setStatus('Add additional information first, then enhance.');
+      setEnhanceNote('Additional information is required to enhance.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await apiFetch('/api/cases/enhance', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          feature: current.feature || feature.trim(),
+          requirement: requirement.trim(),
+          test_cases: casesWithExecutionDrafts(),
+          additional_info: enhanceInfo.trim(),
+          sources: attachedSources.length
+            ? attachedSources : (current.sources || []),
+          mode, count: 5,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail
+          || `Request failed (${response.status})`);
+      }
+      const cases = mode === 'append'
+        ? [...current.test_cases, ...(data.added_cases || [])]
+        : (data.test_cases || current.test_cases);
+      remember({...current, test_cases: cases,
+        coverage: coverageFor(cases)});
+      markDirty('unsaved-draft');
+      const note = [data.engine ? `Engine: ${data.engine}.` : '',
+        data.note || ''].filter(Boolean).join(' ');
+      setEnhanceNote(note);
+      setStatus(mode === 'append'
+        ? `Added ${(data.added_cases || []).length} case(s). ${note}`
+        : `Enhanced ${cases.length} case(s). ${note}`);
+    } catch (error) {
+      setEnhanceNote('');
+      setStatus(`Enhance failed: ${error.message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveIntegration(integration, clearAll = false) {
+    const drafts = integrationDrafts[integration.name] || {};
+    const fields = {};
+    if (!clearAll) {
+      integration.fields.forEach((field) => {
+        const value = drafts[field.key] ?? '';
+        // Blank secret = keep current; non-secrets save as typed
+        // (including clearing them to empty).
+        if (!field.secret || value) fields[field.key] = value;
+      });
+    }
+    try {
+      const response = await apiFetch(
+        `/api/integration-settings/${integration.name}`, {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            fields,
+            clear: clearAll
+              ? integration.fields.map((field) => field.key) : [],
+          }),
+        });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail
+          || `Request failed (${response.status})`);
+      }
+      // Drop typed secrets from state once saved/cleared.
+      setIntegrationDrafts((all) => ({...all,
+        [integration.name]: Object.fromEntries(
+          integration.fields.map((field) => [field.key,
+            field.secret || clearAll ? '' : (drafts[field.key] ?? '')]))}));
+      setStatus(clearAll
+        ? `Saved ${integration.label} settings cleared.`
+        : `${integration.label} settings saved.`);
+      await loadIntegrationSettings();
+      await loadFeatures();
+    } catch (error) {
+      setStatus(`Could not save ${integration.label}: ${error.message}`);
+    }
+  }
+
+  async function testIntegration(integration) {
+    try {
+      const response = await apiFetch(
+        `/api/integration-settings/${integration.name}/test`,
+        {method: 'POST'});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok && data.ok === undefined) {
+        throw new Error(data.detail
+          || `Request failed (${response.status})`);
+      }
+      setIntegrationResults((results) => ({...results,
+        [integration.name]: {ok: Boolean(data.ok),
+          detail: data.detail || ''}}));
+    } catch (error) {
+      setIntegrationResults((results) => ({...results,
+        [integration.name]: {ok: false, detail: error.message}}));
+    }
   }
 
 
@@ -372,6 +782,10 @@ export default function App() {
           (item.db_id || item.id) === (tc.db_id || tc.id)
             ? {...item, ...updated} : item),
       });
+      // Saved via PATCH clears only this execution change; a local-only
+      // execution save still needs Save draft to persist.
+      if (tc.db_id) clearDirty(`execution:${tc.db_id || tc.id}`);
+      else markDirty('unsaved-draft');
       setStatus(`Execution saved for ${tc.id}: ${fields.execution_status}.`);
     } catch (error) {
       setStatus(`Execution save failed: ${error.message}`);
@@ -400,6 +814,10 @@ export default function App() {
         run_id: run.id, project_id: run.project_id,
       });
       if (run.sources?.length) setAttachedSources(run.sources);
+      // History-load is a saved run: clean by definition.
+      clearDirty();
+      setExecutionDrafts({});
+      setEditingId(null);
       setStatus(`Loaded saved run #${run.id} (${run.test_cases.length} cases).`);
       setView('generate');
     } catch (error) {
@@ -441,6 +859,9 @@ export default function App() {
       const result = await response.json();
       setAgent(null);
       remember(result);
+      // Auto-saved run or not, this is an unsaved draft until
+      // Save draft (or Discard).
+      markDirty('unsaved-draft');
       loadHistory();
       setStatus(`Generated ${result.test_cases.length} test cases with the ${result.engine} engine.` +
         (result.warning ? ` ${result.warning}` : ''));
@@ -474,6 +895,7 @@ export default function App() {
         run_id: result.run_id, project_id: result.project_id,
       });
       loadHistory();
+      markDirty('unsaved-draft');
       setAgent(result);
       setView('agent');
       setStatus(`Agent finished ${result.trace.length} steps and generated ${result.test_cases.length} test cases.`);
@@ -503,6 +925,7 @@ export default function App() {
       setAgent(null);
       setOpenapiResult(data);
       remember(data);
+      markDirty('unsaved-draft');
       loadHistory();
       setStatus(`Generated ${data.test_cases.length} API test cases for ${data.operations.length} operation(s).`);
     } catch (error) {
@@ -631,6 +1054,7 @@ export default function App() {
     // Live update: nav, source cards and push buttons re-render from
     // the shared features state without a reload.
     await loadFeatures();
+    loadIntegrationSettings();
     loadHistory();
     loadAnalytics();
     if (name === 'profile' && enabled) {
@@ -681,16 +1105,20 @@ export default function App() {
   const coveragePct = current.coverage?.total
     ? Math.round((approved / Math.max(current.coverage.total, 1)) * 100) : 0;
 
+  // Profile is always LAST (after Settings); every item has its own icon.
   const navItems = [
-    ['generate', 'Generate', 'check'],
-    ['agent', 'QA Agent', 'success'],
-    ['openapi', 'OpenAPI', 'upload'],
-    ['analytics', 'Analytics', 'clock'],
-    ['history', 'History', 'calendar'],
-    ['profile', 'Profile', 'check'],
-    ['settings', 'Settings', 'wrench'],
+    ['generate', 'Generate'],
+    ['agent', 'QA Agent'],
+    ['openapi', 'OpenAPI'],
+    ['analytics', 'Analytics'],
+    ['history', 'History'],
+    ['settings', 'Settings'],
+    ['profile', 'Profile'],
   ].filter(([id]) => !VIEW_FEATURES[id]
     || featureEnabled(VIEW_FEATURES[id]));
+  // Production lock (deployed mode): toggles report locked, and
+  // integration credentials become read-only.
+  const featuresLocked = features.some((item) => item.locked);
   // If the current view's toggle was switched off, fall back to Generate.
   const activeView = VIEW_FEATURES[view]
     && !featureEnabled(VIEW_FEATURES[view]) ? 'generate' : view;
@@ -726,8 +1154,21 @@ export default function App() {
   const resultsSection = (
     <VStack gap={4}>
       <HStack hAlign="between" vAlign="center" wrap="wrap" gap={3}>
-        <Heading level={2}>Test cases</Heading>
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          <Heading level={2}>Test cases</Heading>
+          {dirty && (
+            <span data-testid="dirty-badge">
+              <Badge label="Unsaved changes" />
+            </span>
+          )}
+        </HStack>
         <HStack gap={2} wrap="wrap">
+          {current.test_cases.length > 0 && (
+            <span data-testid="save-draft-btn">
+              <Button label="Save draft" variant="primary" size="sm"
+                isDisabled={!dirty} onClick={saveDraft} />
+            </span>
+          )}
           <Button label="Export CSV" variant="secondary" size="sm"
             onClick={() => exportCases('csv')} />
           <Button label="Export Markdown" variant="secondary" size="sm"
@@ -788,10 +1229,42 @@ export default function App() {
             setFeature(SAMPLE.feature);
             setRequirement(SAMPLE.requirement);
             setCriteria(SAMPLE.criteria);
-            setView('generate');
+            requestView('generate');
             setStatus('Sample loaded — now generate.');
           }} />} />
       )}
+
+      <Card><VStack gap={3} padding={4} data-testid="enhance-panel">
+        <Heading level={3}>Enhance or add cases</Heading>
+        <span data-testid="enhance-info">
+          <TextArea label="Additional information" value={enhanceInfo}
+            onChange={setEnhanceInfo} rows={3}
+            placeholder="Extra context, edge cases or feedback to fold into the cases…" />
+        </span>
+        <HStack gap={2} wrap="wrap">
+          <span data-testid="enhance-btn">
+            <Button label="Enhance cases" variant="secondary" size="sm"
+              isLoading={busy}
+              isDisabled={!current.test_cases.length}
+              onClick={() => enhanceCases('enhance')} />
+          </span>
+          <span data-testid="append-btn">
+            <Button label="Generate more" variant="secondary" size="sm"
+              isLoading={busy}
+              isDisabled={!current.test_cases.length}
+              onClick={() => enhanceCases('append')} />
+          </span>
+          <span data-testid="add-case-btn">
+            <Button label="Add case manually" variant="ghost" size="sm"
+              onClick={addManualCase} />
+          </span>
+        </HStack>
+        {enhanceNote && (
+          <Text color="secondary" data-testid="enhance-note">
+            {enhanceNote}
+          </Text>
+        )}
+      </VStack></Card>
 
       <Grid columns={{minWidth: 160, max: 4}} gap={2}>
         <TextInput label="Search test cases" isLabelHidden value={search}
@@ -828,28 +1301,99 @@ export default function App() {
             <VStack gap={2} padding={4}>
               <HStack hAlign="between" vAlign="start" gap={3}>
                 <Heading level={3}>{tc.id} — {tc.title}</Heading>
-                <Button label="Remove" variant="ghost" size="sm" onClick={() =>
-                  setCurrent({
-                    ...current,
-                    test_cases: current.test_cases.filter((item) => item.id !== tc.id),
-                    coverage: current.coverage
-                      ? {...current.coverage, total: current.test_cases.length - 1}
-                      : current.coverage,
-                  })} />
+                <Button label="Remove" variant="ghost" size="sm" onClick={() => {
+                  const cases = current.test_cases
+                    .filter((item) => item.id !== tc.id);
+                  remember({...current, test_cases: cases,
+                    coverage: coverageFor(cases)});
+                  markDirty('unsaved-draft');
+                }} />
               </HStack>
               <HStack gap={2} wrap="wrap">
                 <Badge label={tc.type} />
                 <Badge label={`${tc.priority} priority`} />
                 {(tc.tags || []).map((tag) => <Badge key={tag} label={tag} />)}
                 {tc.status && (
-                  <Badge label={`${tc.status}${tc.reviewer ? ` by ${tc.reviewer}` : ''} · v${tc.version || 1}`} />
+                  <Badge label={`${tc.status}${tc.reviewer ? ` by ${tc.reviewer}` : ''}`} />
                 )}
+                <Badge label={`v${tc.version || 1}`} />
+                {tc.origin && <Badge label={tc.origin} />}
                 {(tc.sources || []).map((source) => (
                   <Badge key={source} label={source} />))}
                 <Badge label={EXECUTION_STATUSES.find(
                   ([value]) => value === (tc.execution_status || 'not_run'))?.[1]
                   || 'Not Run'} />
               </HStack>
+              {editingId === tc.id && editForm ? (
+                <VStack gap={3} data-testid={`edit-form-${tc.id}`}>
+                  <span data-testid={`edit-title-${tc.id}`}>
+                    <TextInput label="Title" value={editForm.title}
+                      onChange={(value) => setEditForm(
+                        (form) => ({...form, title: value}))} />
+                  </span>
+                  <Grid columns={{minWidth: 160, max: 2}} gap={2}>
+                    <span data-testid={`edit-type-${tc.id}`}>
+                      <Selector label="Type" value={editForm.type}
+                        onChange={(value) => setEditForm((form) => (
+                          {...form, type: value || 'functional'}))}
+                        options={ALL_TYPES.map((type) => (
+                          {value: type, label: type}))} />
+                    </span>
+                    <span data-testid={`edit-priority-${tc.id}`}>
+                      <Selector label="Priority" value={editForm.priority}
+                        onChange={(value) => setEditForm((form) => (
+                          {...form, priority: value || 'Medium'}))}
+                        options={['High', 'Medium', 'Low'].map(
+                          (priority) => ({value: priority, label: priority}))} />
+                    </span>
+                  </Grid>
+                  <span data-testid={`edit-preconditions-${tc.id}`}>
+                    <TextInput label="Preconditions"
+                      value={editForm.preconditions}
+                      onChange={(value) => setEditForm(
+                        (form) => ({...form, preconditions: value}))} />
+                  </span>
+                  <span data-testid={`edit-steps-${tc.id}`}>
+                    <TextArea label="Steps (one per line)"
+                      value={editForm.steps} rows={4}
+                      onChange={(value) => setEditForm(
+                        (form) => ({...form, steps: value}))} />
+                  </span>
+                  <span data-testid={`edit-test-data-${tc.id}`}>
+                    <TextInput label="Test data" value={editForm.test_data}
+                      onChange={(value) => setEditForm(
+                        (form) => ({...form, test_data: value}))} />
+                  </span>
+                  <span data-testid={`edit-expected-${tc.id}`}>
+                    <TextArea label="Expected result"
+                      value={editForm.expected_result} rows={3}
+                      onChange={(value) => setEditForm((form) => (
+                        {...form, expected_result: value}))} />
+                  </span>
+                  <span data-testid={`edit-tags-${tc.id}`}>
+                    <TextInput label="Tags (comma separated)"
+                      value={editForm.tags}
+                      onChange={(value) => setEditForm(
+                        (form) => ({...form, tags: value}))} />
+                  </span>
+                  {editError && <Text role="alert">{editError}</Text>}
+                  <HStack gap={2} wrap="wrap">
+                    <span data-testid={`edit-save-${tc.id}`}>
+                      <Button label="Save case" variant="primary" size="sm"
+                        onClick={() => saveEdit(tc)} />
+                    </span>
+                    <span data-testid={`edit-cancel-${tc.id}`}>
+                      <Button label="Cancel" variant="ghost" size="sm"
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditForm(null);
+                          setEditError('');
+                        }} />
+                    </span>
+                  </HStack>
+                </VStack>
+              ) : (
+                <VStack gap={2}>
               <Text><strong>Preconditions:</strong> {tc.preconditions}</Text>
               <VStack gap={1}>
                 <Text weight="semibold">Steps:</Text>
@@ -859,6 +1403,8 @@ export default function App() {
               </VStack>
               <Text><strong>Test data:</strong> {tc.test_data}</Text>
               <Text><strong>Expected result:</strong> {tc.expected_result}</Text>
+                </VStack>
+              )}
               <Divider />
               <VStack gap={2} data-testid={`execution-${tc.id}`}>
                 <Text weight="semibold">Execution</Text>
@@ -868,22 +1414,29 @@ export default function App() {
                       value={executionDrafts[tc.db_id || tc.id]?.actual_result
                         ?? tc.actual_result ?? ''}
                       placeholder="What actually happened?"
-                      onChange={(value) => setExecutionDrafts((drafts) => ({
-                        ...drafts,
-                        [tc.db_id || tc.id]: {
-                          ...drafts[tc.db_id || tc.id], actual_result: value},
-                      }))} />
+                      onChange={(value) => {
+                        markDirty(`execution:${tc.db_id || tc.id}`);
+                        setExecutionDrafts((drafts) => ({
+                          ...drafts,
+                          [tc.db_id || tc.id]: {
+                            ...drafts[tc.db_id || tc.id],
+                            actual_result: value},
+                        }));
+                      }} />
                   </span>
                   <span data-testid={`execution-status-${tc.id}`}>
                     <Selector label="Status"
                       value={executionDrafts[tc.db_id || tc.id]?.execution_status
                         || tc.execution_status || 'not_run'}
-                      onChange={(value) => setExecutionDrafts((drafts) => ({
-                        ...drafts,
-                        [tc.db_id || tc.id]: {
-                          ...drafts[tc.db_id || tc.id],
-                          execution_status: value || 'not_run'},
-                      }))}
+                      onChange={(value) => {
+                        markDirty(`execution:${tc.db_id || tc.id}`);
+                        setExecutionDrafts((drafts) => ({
+                          ...drafts,
+                          [tc.db_id || tc.id]: {
+                            ...drafts[tc.db_id || tc.id],
+                            execution_status: value || 'not_run'},
+                        }));
+                      }}
                       options={EXECUTION_STATUSES.map(
                         ([value, label]) => ({value, label}))} />
                   </span>
@@ -892,15 +1445,22 @@ export default function App() {
                       value={executionDrafts[tc.db_id || tc.id]?.bug_id
                         ?? tc.bug_id ?? ''}
                       placeholder="e.g. PROJ-999 or 12345"
-                      onChange={(value) => setExecutionDrafts((drafts) => ({
-                        ...drafts,
-                        [tc.db_id || tc.id]: {
-                          ...drafts[tc.db_id || tc.id], bug_id: value},
-                      }))} />
+                      onChange={(value) => {
+                        markDirty(`execution:${tc.db_id || tc.id}`);
+                        setExecutionDrafts((drafts) => ({
+                          ...drafts,
+                          [tc.db_id || tc.id]: {
+                            ...drafts[tc.db_id || tc.id], bug_id: value},
+                        }));
+                      }} />
                   </span>
                 </Grid>
                 <HStack gap={2} wrap="wrap" vAlign="center"
                   data-testid={`case-actions-${tc.id}`}>
+                  <span data-testid={`edit-case-${tc.id}`}>
+                    <Button label="Edit" variant="secondary" size="sm"
+                      onClick={() => startEdit(tc)} />
+                  </span>
                   {current.run_id && tc.db_id && (
                     <Button label="Approve" variant="primary" size="sm"
                       onClick={() => reviewCase(tc, 'approved')} />
@@ -956,7 +1516,7 @@ export default function App() {
           Tick the enabled integrations — several can be active at once,
           alongside the manual requirement below. Fetch each one and
           attach it as context; generation combines everything attached.
-          Credentials stay in environment variables — never entered here.
+          Configure credentials in Settings → Integration settings (or via environment variables).
         </Text>
       )}
       {visibleSourceCards.map((card) => {
@@ -979,8 +1539,9 @@ export default function App() {
             <Text color="secondary">{card.hint}</Text>
             {enabledSources[card.id] && !configured[card.id] && (
               <Text color="secondary">
-                Enabled but not configured — set its environment variables
-                (see docs/INTEGRATIONS.md), then fetch.
+                Enabled but not configured — add its credentials in
+                Settings → Integration settings (or environment
+                variables, see docs/INTEGRATIONS.md), then fetch.
               </Text>
             )}
             {enabledSources[card.id] && (
@@ -1149,9 +1710,13 @@ export default function App() {
           header={<SideNavHeading heading="AI QA Agent"
             subheading="Test design, automated" />}>
           <SideNavSection title="Workspace">
-            {navItems.map(([id, label, icon]) => (
-              <SideNavItem key={id} label={label} icon={icon}
-                isSelected={activeView === id} onClick={() => setView(id)} />
+            {navItems.map(([id, label]) => (
+              <span key={id} data-testid={`nav-${id}`}
+                style={{display: 'contents'}}>
+                <SideNavItem label={label} icon={NAV_ICONS[id]}
+                  isSelected={activeView === id}
+                  onClick={() => requestView(id)} />
+              </span>
             ))}
           </SideNavSection>
         </SideNav>
@@ -1183,7 +1748,7 @@ export default function App() {
               <EmptyState title="No agent run yet"
                 description="Run the QA agent from the Generate view to see its plan, trace and artefacts here."
                 actions={<Button label="Go to Generate" variant="primary"
-                  onClick={() => setView('generate')} />} />
+                  onClick={() => requestView('generate')} />} />
             )}
             {agent && (
               <Card><VStack gap={3} padding={5} data-testid="agent-panel">
@@ -1342,7 +1907,7 @@ export default function App() {
               <EmptyState title="No saved runs yet"
                 description="Generate test cases and the run will appear here."
                 actions={<Button label="Go to Generate" variant="primary"
-                  onClick={() => setView('generate')} />} />
+                  onClick={() => requestView('generate')} />} />
             )}
             {Array.isArray(history) && history.map((run) => (
               <Button key={run.id} variant="ghost" size="sm"
@@ -1458,9 +2023,10 @@ export default function App() {
                   restart, and the UI updates immediately — disabled
                   integrations and views disappear. Resolution: saved
                   setting, then FEATURE_* environment variable, then
-                  default. External integrations are off by default and
-                  need credentials configured separately — see
-                  docs/INTEGRATIONS.md.
+                  default. External integrations are off by default;
+                  configure their credentials in Integration settings
+                  below (or via environment variables — see
+                  docs/INTEGRATIONS.md).
                 </Text>
                 <HStack gap={2} wrap="wrap">
                   <span data-testid="features-reset">
@@ -1507,6 +2073,117 @@ export default function App() {
                 );
               })}
             </VStack>
+            <VStack gap={4} data-testid="integration-settings">
+              <VStack gap={1}>
+                <Heading level={2}>Integration settings</Heading>
+                <Text color="secondary">
+                  Credentials for each integration. Warning: secrets you
+                  save here are stored server-side — only enter them on a
+                  server you trust. Environment variables still work and
+                  are shown as the source when they provide a value.
+                </Text>
+                {featuresLocked && (
+                  <Text role="note">
+                    Production mode: feature toggles are locked, so
+                    integration settings are read-only here. Configure
+                    them via environment variables instead.
+                  </Text>
+                )}
+              </VStack>
+              {integrationSettings === null && (
+                <Text color="secondary">Loading…</Text>)}
+              {integrationSettings === false && (
+                <Text color="secondary">
+                  Integration settings are unavailable on this server.
+                </Text>
+              )}
+              {Array.isArray(integrationSettings)
+                && integrationSettings.map((integration) => {
+                  const result = integrationResults[integration.name];
+                  const fieldsDisabled = featuresLocked
+                    || integration.locked || !integration.enabled;
+                  return (
+                    <Card key={integration.name}><VStack gap={3} padding={5}
+                      data-testid={`integration-${integration.name}`}>
+                      <HStack gap={2} wrap="wrap" vAlign="center">
+                        <Heading level={3}>{integration.label}</Heading>
+                        <Badge label={integration.enabled
+                          ? 'enabled' : 'disabled'} />
+                        <Badge label={integration.configured
+                          ? 'configured' : 'not configured'} />
+                      </HStack>
+                      {!integration.enabled && (
+                        <Text color="secondary">
+                          Enable the {integration.label} toggle above to
+                          edit these settings.
+                        </Text>
+                      )}
+                      {integration.fields.map((field) => (
+                        <VStack key={field.key} gap={1}>
+                          <span data-testid={
+                            `integration-field-${integration.name}-${field.key}`}>
+                            <TextInput label={field.label}
+                              type={field.secret ? 'password' : 'text'}
+                              autoComplete="off"
+                              isDisabled={fieldsDisabled}
+                              placeholder={field.secret
+                                ? 'Leave blank to keep current'
+                                : (field.placeholder || '')}
+                              value={integrationDrafts[integration.name]
+                                ?.[field.key] ?? ''}
+                              onChange={(value) => setIntegrationDrafts(
+                                (drafts) => ({...drafts,
+                                  [integration.name]: {
+                                    ...drafts[integration.name],
+                                    [field.key]: value}}))} />
+                          </span>
+                          <HStack gap={2} wrap="wrap">
+                            {field.configured && (
+                              <Badge label="configured" />)}
+                            {field.source && field.source !== 'none' && (
+                              <Text color="secondary">
+                                Source: {field.source}
+                              </Text>
+                            )}
+                          </HStack>
+                        </VStack>
+                      ))}
+                      <HStack gap={2} wrap="wrap" vAlign="center">
+                        <span data-testid={
+                          `integration-save-${integration.name}`}>
+                          <Button label="Save" variant="primary" size="sm"
+                            isDisabled={fieldsDisabled}
+                            onClick={() => saveIntegration(integration)} />
+                        </span>
+                        <span data-testid={
+                          `integration-test-${integration.name}`}>
+                          <Button label="Test connection"
+                            variant="secondary" size="sm"
+                            isDisabled={fieldsDisabled}
+                            onClick={() => testIntegration(integration)} />
+                        </span>
+                        <span data-testid={
+                          `integration-clear-${integration.name}`}>
+                          <Button label="Clear saved" variant="ghost"
+                            size="sm"
+                            isDisabled={featuresLocked || integration.locked}
+                            onClick={() => saveIntegration(
+                              integration, true)} />
+                        </span>
+                        {result && (
+                          <Text role="status"
+                            data-testid={
+                              `integration-result-${integration.name}`}>
+                            {result.ok ? '✓ ' : '✗ '}{result.detail
+                              || (result.ok ? 'Connection OK'
+                                : 'Connection failed')}
+                          </Text>
+                        )}
+                      </HStack>
+                    </VStack></Card>
+                  );
+                })}
+            </VStack>
           </VStack>
         )}
 
@@ -1515,6 +2192,45 @@ export default function App() {
           Built for QA engineers: review every generated case before adding it to your suite.
         </Text>
       </VStack>
+      <Dialog isOpen={pendingView !== null} purpose="required"
+        onOpenChange={(isOpen) => { if (!isOpen) setPendingView(null); }}>
+        <span data-testid="unsaved-dialog">
+          <VStack gap={4} padding={2}>
+            <DialogHeader title="Unsaved changes" />
+            <Text>
+              You have unsaved changes. Save them as a draft before
+              leaving, discard them, or stay on this page.
+            </Text>
+            <HStack gap={2} wrap="wrap">
+              <span data-testid="unsaved-save">
+                <Button label="Save as draft" variant="primary"
+                  onClick={async () => {
+                    if (await saveDraft()) {
+                      const next = pendingView;
+                      setPendingView(null);
+                      setView(next);
+                      if (next === 'settings') loadIntegrationSettings();
+                    }
+                  }} />
+              </span>
+              <span data-testid="unsaved-discard">
+                <Button label="Discard" variant="secondary"
+                  onClick={() => {
+                    const next = pendingView;
+                    discardDraft();
+                    setPendingView(null);
+                    setView(next);
+                    if (next === 'settings') loadIntegrationSettings();
+                  }} />
+              </span>
+              <span data-testid="unsaved-stay">
+                <Button label="Stay" variant="ghost"
+                  onClick={() => setPendingView(null)} />
+              </span>
+            </HStack>
+          </VStack>
+        </span>
+      </Dialog>
     </AppShell>
   );
 }
