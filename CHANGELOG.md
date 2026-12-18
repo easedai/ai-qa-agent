@@ -12,6 +12,9 @@ this project adheres to [Semantic Versioning](https://semver.org/).
   and a restructured README hero with screenshot and Docker quickstart.
 - MIT `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, issue templates and a
   pull request template.
+- GitHub Pages landing page at
+  https://mdmoeenajazkhan.github.io/ai-qa-agent/ (`docs/index.html`)
+  with SEO metadata, screenshot gallery, skills catalogue and FAQ.
 
 ## [1.8.0] - 2026-12-18
 

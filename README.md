@@ -41,6 +41,7 @@ cd ai-qa-agent && cp .env.example .env && docker compose up --build
 ```
 
 If it saves you time, a ⭐ helps other QA engineers find it.
+Website: https://mdmoeenajazkhan.github.io/ai-qa-agent/
 
 A QA agent with reusable skills that turns a user story / requirement plus
 acceptance criteria into reviewed test cases, coverage analysis and

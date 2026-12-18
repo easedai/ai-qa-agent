@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mdmoeenajazkhan.github.io/ai-qa-agent/sitemap.xml

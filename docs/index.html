@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Test Case Generator — Jira to Playwright Automation | AI QA Agent</title>
+<meta name="description" content="Open-source AI QA agent: Jira, Azure DevOps and Figma requirements in, reviewed test cases and Playwright automation out. 22 skills, offline, no API key.">
+<link rel="canonical" href="https://mdmoeenajazkhan.github.io/ai-qa-agent/">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AI QA Agent">
+<meta property="og:title" content="AI Test Case Generator — Jira to Playwright Automation">
+<meta property="og:description" content="Turn requirements into reviewed test cases and Playwright automation with 22 reusable QA skills. Works offline, no API key required. MIT licensed.">
+<meta property="og:url" content="https://mdmoeenajazkhan.github.io/ai-qa-agent/">
+<meta property="og:image" content="https://mdmoeenajazkhan.github.io/ai-qa-agent/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AI QA Agent — AI Test Case Generator for Playwright">
+<meta name="twitter:description" content="Requirements in, reviewed test cases and Playwright automation out. 22 QA skills, offline-first, MIT licensed.">
+<meta name="twitter:image" content="https://mdmoeenajazkhan.github.io/ai-qa-agent/social-preview.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "AI QA Agent",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "description": "Open-source AI QA agent that turns Jira, Azure DevOps and Figma requirements into reviewed test cases and Playwright automation.",
+  "url": "https://mdmoeenajazkhan.github.io/ai-qa-agent/",
+  "downloadUrl": "https://github.com/mdmoeenajazkhan/ai-qa-agent",
+  "softwareVersion": "1.8.0",
+  "license": "https://opensource.org/licenses/MIT",
+  "author": { "@type": "Person", "name": "Md Moeen Ajaz Khan" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<style>
+  :root{
+    --ink:#0d1117; --ink2:#161b22; --text:#1f2328; --muted:#59636e;
+    --line:#d8dee4; --bg:#ffffff; --soft:#f6f8fa; --accent:#0969da;
+    --accent2:#2ead33; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--text);background:var(--bg);line-height:1.6}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  header{background:linear-gradient(160deg,var(--ink) 55%,#12325e);color:#fff;padding:64px 0 56px}
+  .eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:.78rem;color:#9ecbff;font-weight:600}
+  h1{font-size:clamp(2rem,5vw,3.2rem);line-height:1.12;margin:.35em 0 .4em}
+  .lede{font-size:1.2rem;color:#c9d6e8;max-width:44em;margin:0 0 28px}
+  .cta{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:36px}
+  .btn{display:inline-block;padding:12px 22px;border-radius:10px;font-weight:600;border:1px solid transparent}
+  .btn-primary{background:var(--accent2);color:#fff}
+  .btn-primary:hover{background:#27952c;text-decoration:none}
+  .btn-ghost{border-color:#4a5a6e;color:#fff}
+  .btn-ghost:hover{border-color:#9ecbff;text-decoration:none}
+  .badges img{height:22px;margin:0 6px 6px 0;vertical-align:middle}
+  .shot{width:100%;border-radius:var(--radius);border:1px solid #30363d;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+  section{padding:56px 0}
+  section.soft{background:var(--soft)}
+  h2{font-size:clamp(1.5rem,3vw,2rem);margin:0 0 12px;line-height:1.25}
+  .sub{color:var(--muted);max-width:46em;margin:0 0 32px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .card h3{margin:0 0 8px;font-size:1.05rem}
+  .card p{margin:0;color:var(--muted);font-size:.95rem}
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;counter-reset:step}
+  .step{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .step::before{counter-increment:step;content:counter(step);display:inline-flex;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;align-items:center;justify-content:center;font-weight:700;margin-bottom:10px}
+  .step h3{margin:0 0 6px;font-size:1.02rem}
+  .step p{margin:0;color:var(--muted);font-size:.95rem}
+  .skills{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none;margin:0}
+  .skills li{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:.9rem}
+  pre{background:var(--ink);color:#e6edf3;border-radius:var(--radius);padding:20px;overflow-x:auto;font-size:.92rem;line-height:1.55}
+  .copyrow{display:flex;justify-content:flex-end;margin-bottom:8px}
+  .copybtn{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit;font-size:.88rem}
+  .copybtn:hover{border-color:var(--accent);color:var(--accent)}
+  .gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .gallery figure{margin:0}
+  .gallery img{width:100%;border:1px solid var(--line);border-radius:var(--radius)}
+  .gallery figcaption{color:var(--muted);font-size:.9rem;margin-top:8px}
+  details{border:1px solid var(--line);border-radius:var(--radius);padding:16px 20px;margin-bottom:10px;background:#fff}
+  summary{font-weight:600;cursor:pointer}
+  details p{color:var(--muted);margin:10px 0 4px}
+  footer{background:var(--ink);color:#9aa7b4;padding:40px 0;font-size:.95rem}
+  footer a{color:#c9d6e8}
+  .footlinks{display:flex;gap:20px;flex-wrap:wrap;margin-bottom:14px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <p class="eyebrow">Open source · MIT licensed · No API key required</p>
+    <h1>AI test case generator that turns requirements into Playwright automation</h1>
+    <p class="lede">AI QA Agent takes a user story from Jira, Azure DevOps or Figma — or plain text — and produces reviewed test cases with coverage analysis, risks &amp; gaps, and Playwright automation that follows real testing standards.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/mdmoeenajazkhan/ai-qa-agent">Get it on GitHub</a>
+      <a class="btn btn-ghost" href="https://github.com/mdmoeenajazkhan/ai-qa-agent/releases/tag/v1.8.0">Latest release v1.8.0</a>
+      <a class="btn btn-ghost" href="#quickstart">Try it in one command</a>
+    </div>
+    <p class="badges">
+      <a href="https://github.com/mdmoeenajazkhan/ai-qa-agent/actions/workflows/ci.yml"><img src="https://github.com/mdmoeenajazkhan/ai-qa-agent/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+      <a href="https://github.com/mdmoeenajazkhan/ai-qa-agent/actions/workflows/codeql.yml"><img src="https://github.com/mdmoeenajazkhan/ai-qa-agent/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL SAST status"></a>
+      <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
+      <img src="https://img.shields.io/badge/python-3.12%2B-blue?logo=python&amp;logoColor=white" alt="Python 3.12+">
+    </p>
+    <img class="shot" src="screenshots/desktop-generate.png" alt="AI QA Agent generating test cases from a checkout payment requirement, with coverage summary and risks analysis">
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>Generate test cases from Jira, Azure DevOps or Figma</h2>
+    <p class="sub">Most AI test generators give you a prompt box and a pile of unverified cases. AI QA Agent is built like a QA engineer works: analyse the requirement, flag what's missing, design cases with proven techniques, then let a human review before anything is exported or automated.</p>
+    <div class="grid">
+      <div class="card"><h3>No API key, no lock-in</h3><p>A built-in offline engine generates domain-aware cases immediately. Add OpenAI, Anthropic Claude, Microsoft Foundry, Amazon Bedrock or GitHub Models when you want LLM generation — each behind a feature toggle, with automatic fallback if a provider fails.</p></div>
+      <div class="card"><h3>Multi-source, with traceability</h3><p>Combine Jira issues, Azure DevOps work items and Figma designs with manual text in one run. Every case carries its source, so coverage back to the requirement is never lost.</p></div>
+      <div class="card"><h3>Human-in-the-loop review</h3><p>Edit, approve or reject each case, enhance with more info, generate more without duplicates, and track execution — status, bug ID, executed by and at — in the same screen.</p></div>
+      <div class="card"><h3>Into your test stack</h3><p>Export CSV, Markdown or JSON, or push approved cases to TestRail, Zephyr Scale or Xray. Generated Playwright tests use Page Object Model, data independence, environment-driven config and tags.</p></div>
+      <div class="card"><h3>Coverage and gaps, not just cases</h3><p>Eight test types — functional, negative, boundary, UI, API, security, performance, accessibility — plus a risks &amp; gaps analysis that flags vague wording and missing acceptance criteria.</p></div>
+      <div class="card"><h3>Production-minded</h3><p>147 automated tests, CI with lint and CodeQL SAST, and feature-toggled API-key auth, rate limiting, audit log and metrics for when you deploy it for a team.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="soft">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="sub">From requirement to automation in four steps — the same flow whether the input is a Jira ticket, an OpenAPI spec, or a paragraph of text.</p>
+    <div class="steps">
+      <div class="step"><h3>Bring the requirement</h3><p>Fetch a Jira issue, Azure DevOps work item or Figma file, paste an OpenAPI 3.x spec, or just type the story and acceptance criteria.</p></div>
+      <div class="step"><h3>Generate with skills</h3><p>The agent plans a pipeline of QA skills — boundary values, equivalence partitioning, decision tables, security and API checks — and shows its trace.</p></div>
+      <div class="step"><h3>Review like a QA lead</h3><p>Edit, approve, enhance and check duplicates. Nothing leaves the tool until a human says it's good.</p></div>
+      <div class="step"><h3>Export and automate</h3><p>Push to TestRail, Zephyr or Xray, export for your tracker, and generate a Playwright suite with planner, generator and healer agents.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>22 reusable QA skills</h2>
+    <p class="sub">Each skill is a focused, testable capability the agent can plan and trace — from classic test design techniques to failure analysis and flaky-test analytics.</p>
+    <ul class="skills">
+      <li>Requirement analysis</li><li>Equivalence partitioning</li><li>Boundary value analysis</li>
+      <li>Decision tables</li><li>Test-data generation</li><li>OpenAPI testing</li><li>API testing</li>
+      <li>Security testing</li><li>Coverage review</li><li>Coding standards</li><li>Playwright planner</li>
+      <li>Playwright generator</li><li>Playwright healer</li><li>Test code review</li><li>Security review</li>
+      <li>Performance review</li><li>Failure analysis</li><li>Flaky-test analysis</li>
+      <li>Duplicate detection</li><li>Accessibility testing</li><li>Visual regression</li>
+      <li>Performance testing (k6)</li>
+    </ul>
+  </div>
+</section>
+
+<section class="soft">
+  <div class="wrap">
+    <h2>See it in action</h2>
+    <p class="sub">A product UI with one screen per task — generate, run the agent, review history, and manage every integration toggle in Settings.</p>
+    <div class="gallery">
+      <figure>
+        <img src="screenshots/desktop-sources-multiselect.png" alt="Selecting Jira and Figma as combined sources for test case generation" loading="lazy">
+        <figcaption>Multi-select sources: Jira + Figma attached to one generation.</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/desktop-results-execution.png" alt="Generated test cases with execution status, bug ID and pass-rate summary" loading="lazy">
+        <figcaption>Execution tracking with status, bug IDs and pass-rate summary.</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/integration-settings.png" alt="Integration settings for Jira, Azure DevOps, TestRail and LLM providers" loading="lazy">
+        <figcaption>Every integration feature-toggled and editable in Settings.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="quickstart">
+  <div class="wrap">
+    <h2>Quick start</h2>
+    <p class="sub">Runs locally with Docker or Python. The offline engine needs no account and no API key — clone, run, click <strong>Load sample</strong>, generate.</p>
+    <div class="copyrow"><button class="copybtn" id="copyBtn" type="button">Copy commands</button></div>
+    <pre id="quickstartCode">git clone https://github.com/mdmoeenajazkhan/ai-qa-agent.git
+cd ai-qa-agent &amp;&amp; cp .env.example .env &amp;&amp; docker compose up --build
+# open http://127.0.0.1:8000 → Load sample → Generate test cases</pre>
+    <p>Prefer Python? <code>pip install -r requirements.txt &amp;&amp; uvicorn app.main:app --reload</code> — full setup, VS Code + GitHub Copilot prompt files, and LLM provider guides are in the <a href="https://github.com/mdmoeenajazkhan/ai-qa-agent#readme">README</a>.</p>
+  </div>
+</section>
+
+<section class="soft">
+  <div class="wrap">
+    <h2>Frequently asked questions</h2>
+    <details>
+      <summary>Can it generate test cases from a Jira ticket?</summary>
+      <p>Yes. Enable the Jira integration, enter an issue key, preview the fetched story and acceptance criteria, and generate. Azure DevOps work items and Figma files work the same way, and sources can be combined in one run with per-case traceability.</p>
+    </details>
+    <details>
+      <summary>Does it generate Playwright automation code?</summary>
+      <p>Yes — generated Playwright tests follow Page Object Model, data independence, environment-driven configuration and tags, and the repo includes the standard Playwright planner, generator and healer agents for VS Code and GitHub Copilot.</p>
+    </details>
+    <details>
+      <summary>Do I need an OpenAI API key?</summary>
+      <p>No. The built-in offline engine works with no key at all. If you add one, you can choose OpenAI, Anthropic Claude, Microsoft Foundry / Azure OpenAI, Amazon Bedrock or GitHub Models — each feature-toggled, with automatic fallback to the offline engine.</p>
+    </details>
+    <details>
+      <summary>Can I export to TestRail, Zephyr or Xray?</summary>
+      <p>Yes. Approved cases can be pushed to TestRail, Zephyr Scale or Xray (each integration toggled, off by default), or exported as CSV, Markdown or JSON including execution status and bug IDs.</p>
+    </details>
+    <details>
+      <summary>Is it free and open source?</summary>
+      <p>Yes — MIT licensed, self-hosted, and your requirements never leave your machine unless you configure an LLM provider or integration.</p>
+    </details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="footlinks">
+      <a href="https://github.com/mdmoeenajazkhan/ai-qa-agent">GitHub repository</a>
+      <a href="https://github.com/mdmoeenajazkhan/ai-qa-agent/releases">Releases</a>
+      <a href="https://github.com/mdmoeenajazkhan/ai-qa-agent/issues">Issues &amp; good first issues</a>
+      <a href="https://github.com/mdmoeenajazkhan/ai-qa-agent/discussions">Discussions</a>
+      <a href="https://github.com/mdmoeenajazkhan">Md Moeen Ajaz Khan</a>
+    </div>
+    <p>AI QA Agent — built by a quality engineering leader with 17+ years in QE. Generated cases are a draft for QA review, not a replacement for it. MIT licensed.</p>
+  </div>
+</footer>
+
+<script>
+  document.getElementById('copyBtn').addEventListener('click', function () {
+    var text = document.getElementById('quickstartCode').innerText;
+    var btn = this;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy commands'; }, 2000);
+      });
+    }
+  });
+</script>
+</body>
+</html>
