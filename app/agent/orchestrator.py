@@ -16,7 +16,7 @@ modified: the agent produces reviewable artefacts for a QA engineer.
 from __future__ import annotations
 
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 from ..generator import generate
 from .skills import SKILLS, AgentContext, SkillResult
@@ -103,6 +103,7 @@ class AgentResult:
     risks_and_gaps: list[str]
     recommendations: list[str]
     warning: str | None = None
+    sources: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -135,11 +136,21 @@ class QAAgent:
             engine: str = "auto", code_under_review: str = "",
             failure_log: str = "", openapi_spec: dict | str | None = None,
             existing_cases: list[dict] | None = None,
+            sources: list[dict] | None = None,
             requested_skills: list[str] | None = None) -> AgentResult:
+        from ..sources import combine_inputs, normalise_sources
+
         plan = self.plan(goal, requested_skills)
+        normalised_sources = normalise_sources(sources)
+        manual = (feature, requirement, acceptance_criteria)
+        if normalised_sources:
+            # Requirement analysis and every skill see the combined input.
+            feature, requirement, acceptance_criteria = combine_inputs(
+                feature, requirement, acceptance_criteria, normalised_sources)
         ctx = AgentContext(
             feature=feature, requirement=requirement,
             acceptance_criteria=acceptance_criteria,
+            sources=normalised_sources,
             test_types=test_types or [], max_cases=max_cases, engine=engine,
             code_under_review=code_under_review, failure_log=failure_log,
             openapi_spec=openapi_spec,
@@ -154,10 +165,14 @@ class QAAgent:
         def run_generation(step_number: int) -> None:
             nonlocal generation, generated
             started = time.perf_counter()
+            # Requirement already combined above; pass sources only for
+            # traceability/Figma frame cases, avoiding double-merging by
+            # sending the manual parts through generate's own combine:
             generation = generate(
-                feature=feature, requirement=requirement,
-                criteria_text=acceptance_criteria,
+                feature=manual[0], requirement=manual[1],
+                criteria_text=manual[2],
                 test_types=test_types, max_cases=max_cases, engine=engine,
+                sources=normalised_sources,
             )
             ctx.test_cases = [case.__dict__ for case in generation.test_cases]
             generated = True
@@ -200,6 +215,7 @@ class QAAgent:
             test_cases=ctx.test_cases, coverage=generation.coverage,
             risks_and_gaps=generation.risks_and_gaps,
             recommendations=recommendations, warning=generation.warning,
+            sources=normalised_sources,
         )
 
     @staticmethod

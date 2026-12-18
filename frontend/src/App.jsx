@@ -25,6 +25,15 @@ const ALL_TYPES = [
   'api', 'security', 'performance', 'accessibility',
 ];
 
+const EXECUTION_STATUSES = [
+  ['not_run', 'Not Run'], ['pass', 'Pass'], ['fail', 'Fail'],
+  ['blocked', 'Blocked'], ['skipped', 'Skipped'],
+];
+const SOURCE_TABS = [
+  ['manual', 'Manual'], ['jira', 'Jira'],
+  ['azure_devops', 'Azure DevOps'], ['figma', 'Figma'],
+];
+
 const SAMPLE = {
   feature: 'Checkout payment',
   requirement:
@@ -92,6 +101,14 @@ export default function App() {
   const [analyticsLabel, setAnalyticsLabel] = useState('');
   const [analytics, setAnalytics] = useState(null);
   const [view, setView] = useState('generate');
+  const [sourceTab, setSourceTab] = useState('manual');
+  const [sourceInputs, setSourceInputs] = useState(
+    {jira: '', azure_devops: '', figma: ''});
+  const [sourcePreview, setSourcePreview] = useState(null);
+  const [sourceError, setSourceError] = useState('');
+  const [attachedSources, setAttachedSources] = useState([]);
+  const [executionFilter, setExecutionFilter] = useState(null);
+  const [executionDrafts, setExecutionDrafts] = useState({});
 
   async function loadFeatures() {
     try {
@@ -144,12 +161,14 @@ export default function App() {
       test_types: types,
       max_cases: maxCases,
       engine: 'auto',
+      sources: attachedSources,
     };
   }
 
   function validate() {
-    if (!feature.trim() || requirement.trim().length < 10) {
-      setStatus('Add a feature name and a requirement of at least a sentence.');
+    if (!feature.trim()
+        || (requirement.trim().length < 10 && !attachedSources.length)) {
+      setStatus('Add a feature name and a requirement, or attach a source.');
       return false;
     }
     if (!types.length) {
@@ -164,6 +183,105 @@ export default function App() {
     localStorage.setItem('lastGeneration', JSON.stringify(result));
   }
 
+
+  function featureEnabled(name) {
+    return features.find((item) => item.name === name)?.enabled;
+  }
+
+  async function fetchSource(type) {
+    const value = sourceInputs[type].trim();
+    if (!value) {
+      setSourceError('Enter an identifier to fetch first.');
+      return;
+    }
+    setSourceError('');
+    setSourcePreview(null);
+    const routes = {
+      jira: ['/api/integrations/jira/import', {issue_key: value.toUpperCase()}],
+      azure_devops: ['/api/integrations/azure-devops/import',
+        {work_item_id: Number(value)}],
+      figma: ['/api/integrations/figma/file', {file_key: value}],
+    };
+    if (type === 'azure_devops' && !Number.isInteger(Number(value))) {
+      setSourceError('Azure DevOps work item ID must be a number.');
+      return;
+    }
+    try {
+      const [url, body] = routes[type];
+      const response = await apiFetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.detail || `Fetch failed (${response.status})`);
+      }
+      setSourcePreview({
+        type, id: String(data.id || value),
+        title: data.title || data.feature || data.name || '',
+        requirement: data.requirement || '',
+        acceptance_criteria: data.acceptance_criteria || '',
+        context: data.context || '',
+        frames: data.frames || [], texts: data.texts || [],
+        url: data.url || '',
+      });
+    } catch (error) {
+      setSourceError(error.message);
+    }
+  }
+
+  function useSourceAsRequirement() {
+    if (!sourcePreview) return;
+    if (sourcePreview.title) setFeature(sourcePreview.title.slice(0, 120));
+    setRequirement(sourcePreview.requirement || sourcePreview.context);
+    if (sourcePreview.acceptance_criteria) {
+      setCriteria(sourcePreview.acceptance_criteria);
+    }
+    setStatus(`Loaded ${sourcePreview.type} ${sourcePreview.id} into the form.`);
+  }
+
+  function addSourceAsContext() {
+    if (!sourcePreview) return;
+    setAttachedSources((existing) => [
+      ...existing.filter((item) =>
+        !(item.type === sourcePreview.type && item.id === sourcePreview.id)),
+      sourcePreview,
+    ]);
+    setStatus(`Attached ${sourcePreview.type} ${sourcePreview.id} as context.`);
+  }
+
+  async function saveExecution(tc) {
+    const draft = executionDrafts[tc.db_id || tc.id] || {};
+    const fields = {
+      actual_result: draft.actual_result ?? tc.actual_result ?? '',
+      execution_status: draft.execution_status
+        || tc.execution_status || 'not_run',
+      bug_id: draft.bug_id ?? tc.bug_id ?? '',
+      executed_by: reviewer.trim() || tc.executed_by || '',
+    };
+    try {
+      let updated = {...tc, ...fields};
+      if (tc.db_id) {
+        const response = await apiFetch(`/api/cases/${tc.db_id}`, {
+          method: 'PATCH',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(fields),
+        });
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        updated = {...tc, ...(await response.json())};
+      }
+      remember({
+        ...current,
+        test_cases: current.test_cases.map((item) =>
+          (item.db_id || item.id) === (tc.db_id || tc.id)
+            ? {...item, ...updated} : item),
+      });
+      setStatus(`Execution saved for ${tc.id}: ${fields.execution_status}.`);
+    } catch (error) {
+      setStatus(`Execution save failed: ${error.message}`);
+    }
+  }
 
   async function loadHistory() {
     try {
@@ -182,8 +300,11 @@ export default function App() {
       remember({
         feature: run.feature, engine: run.engine, test_cases: run.test_cases,
         coverage: run.coverage, risks_and_gaps: run.risks_and_gaps,
+        sources: run.sources || [],
+        execution_summary: run.execution_summary,
         run_id: run.id, project_id: run.project_id,
       });
+      if (run.sources?.length) setAttachedSources(run.sources);
       setStatus(`Loaded saved run #${run.id} (${run.test_cases.length} cases).`);
       setView('generate');
     } catch (error) {
@@ -253,7 +374,8 @@ export default function App() {
       remember({
         feature: result.feature, engine: result.engine,
         test_cases: result.test_cases, coverage: result.coverage,
-        risks_and_gaps: result.risks_and_gaps,
+        risks_and_gaps: result.risks_and_gaps, sources: result.sources,
+        execution_summary: result.execution_summary,
         run_id: result.run_id, project_id: result.project_id,
       });
       loadHistory();
@@ -410,13 +532,26 @@ export default function App() {
   const visibleCases = useMemo(() => current.test_cases.filter((tc) =>
     (!typeFilter || tc.type === typeFilter) &&
     (!priorityFilter || tc.priority === priorityFilter) &&
+    (!executionFilter
+      || (tc.execution_status || 'not_run') === executionFilter) &&
     (!search.trim() || JSON.stringify(tc).toLowerCase().includes(search.trim().toLowerCase()))),
-  [current, search, typeFilter, priorityFilter]);
+  [current, search, typeFilter, priorityFilter, executionFilter]);
 
   const playwright = agent?.skill_results?.find(
     (result) => result.skill === 'playwright_generation');
 
   const approved = current.test_cases.filter((tc) => tc.status === 'approved').length;
+  const execution = current.execution_summary || {
+    pass: current.test_cases.filter((tc) => tc.execution_status === 'pass').length,
+    fail: current.test_cases.filter((tc) => tc.execution_status === 'fail').length,
+    blocked: current.test_cases.filter((tc) => tc.execution_status === 'blocked').length,
+    not_run: current.test_cases.filter(
+      (tc) => !tc.execution_status || tc.execution_status === 'not_run').length,
+    pass_rate: null,
+  };
+  const executedCount = execution.pass + execution.fail + execution.blocked;
+  const passRate = execution.pass_rate ?? (executedCount
+    ? Math.round((execution.pass / executedCount) * 100) : null);
   const risks = current.risks_and_gaps?.length || 0;
   const coveragePct = current.coverage?.total
     ? Math.round((approved / Math.max(current.coverage.total, 1)) * 100) : 0;
@@ -446,6 +581,8 @@ export default function App() {
         ['High priority', String(current.test_cases.filter(
           (tc) => tc.priority === 'High').length)],
         ['Risks & gaps', String(risks)],
+        ['Execution pass rate', passRate === null ? 'Not run' : `${passRate}%`],
+        ['Failed / Blocked', `${execution.fail} / ${execution.blocked}`],
       ].map(([label, value]) => (
         <Card key={label}><VStack gap={1} padding={4}>
           <Text color="secondary">{label}</Text>
@@ -513,7 +650,7 @@ export default function App() {
           }} />} />
       )}
 
-      <Grid columns={{minWidth: 160, max: 3}} gap={2}>
+      <Grid columns={{minWidth: 160, max: 4}} gap={2}>
         <TextInput label="Search test cases" isLabelHidden value={search}
           onChange={setSearch} placeholder="Search test cases…" type="search" />
         <Selector label="Filter by type" isLabelHidden value={typeFilter}
@@ -524,7 +661,20 @@ export default function App() {
           options={['High', 'Medium', 'Low'].map((priority) => ({
             value: priority, label: priority,
           }))} />
+        <span data-testid="execution-filter">
+          <Selector label="Filter by execution status" isLabelHidden
+            value={executionFilter} onChange={setExecutionFilter} hasClear
+            placeholder="All execution statuses"
+            options={EXECUTION_STATUSES.map(([value, label]) => ({value, label}))} />
+        </span>
       </Grid>
+      {current.test_cases.length > 0 && (
+        <Text color="secondary" data-testid="execution-summary">
+          Execution: {execution.pass} pass · {execution.fail} fail ·{' '}
+          {execution.blocked} blocked · {execution.not_run} not run
+          {passRate !== null ? ` · pass rate ${passRate}%` : ''}
+        </Text>
+      )}
 
       {visibleCases.length === 0 && current.test_cases.length > 0 && (
         <Text color="secondary">No test cases match the current filters.</Text>
@@ -551,6 +701,11 @@ export default function App() {
                 {tc.status && (
                   <Badge label={`${tc.status}${tc.reviewer ? ` by ${tc.reviewer}` : ''} · v${tc.version || 1}`} />
                 )}
+                {(tc.sources || []).map((source) => (
+                  <Badge key={source} label={source} />))}
+                <Badge label={EXECUTION_STATUSES.find(
+                  ([value]) => value === (tc.execution_status || 'not_run'))?.[1]
+                  || 'Not Run'} />
               </HStack>
               <Text><strong>Preconditions:</strong> {tc.preconditions}</Text>
               <VStack gap={1}>
@@ -561,6 +716,63 @@ export default function App() {
               </VStack>
               <Text><strong>Test data:</strong> {tc.test_data}</Text>
               <Text><strong>Expected result:</strong> {tc.expected_result}</Text>
+              <Divider />
+              <VStack gap={2} data-testid={`execution-${tc.id}`}>
+                <Text weight="semibold">Execution</Text>
+                <Grid columns={{minWidth: 160, max: 3}} gap={2}>
+                  <span data-testid={`actual-result-${tc.id}`}>
+                    <TextInput label="Actual result"
+                      value={executionDrafts[tc.db_id || tc.id]?.actual_result
+                        ?? tc.actual_result ?? ''}
+                      placeholder="What actually happened?"
+                      onChange={(value) => setExecutionDrafts((drafts) => ({
+                        ...drafts,
+                        [tc.db_id || tc.id]: {
+                          ...drafts[tc.db_id || tc.id], actual_result: value},
+                      }))} />
+                  </span>
+                  <span data-testid={`execution-status-${tc.id}`}>
+                    <Selector label="Status"
+                      value={executionDrafts[tc.db_id || tc.id]?.execution_status
+                        || tc.execution_status || 'not_run'}
+                      onChange={(value) => setExecutionDrafts((drafts) => ({
+                        ...drafts,
+                        [tc.db_id || tc.id]: {
+                          ...drafts[tc.db_id || tc.id],
+                          execution_status: value || 'not_run'},
+                      }))}
+                      options={EXECUTION_STATUSES.map(
+                        ([value, label]) => ({value, label}))} />
+                  </span>
+                  <span data-testid={`bug-id-${tc.id}`}>
+                    <TextInput label="Bug ID"
+                      value={executionDrafts[tc.db_id || tc.id]?.bug_id
+                        ?? tc.bug_id ?? ''}
+                      placeholder="e.g. PROJ-999 or 12345"
+                      onChange={(value) => setExecutionDrafts((drafts) => ({
+                        ...drafts,
+                        [tc.db_id || tc.id]: {
+                          ...drafts[tc.db_id || tc.id], bug_id: value},
+                      }))} />
+                  </span>
+                </Grid>
+                <HStack gap={2} wrap="wrap" vAlign="center">
+                  <Button label="Save execution" variant="secondary" size="sm"
+                    onClick={() => saveExecution(tc)} />
+                  {tc.bug_id && tc.bug_url && (
+                    <a href={tc.bug_url} target="_blank" rel="noreferrer">
+                      {tc.bug_id}
+                    </a>
+                  )}
+                  {tc.bug_id && !tc.bug_url && <Text>Bug: {tc.bug_id}</Text>}
+                  {tc.executed_by && (
+                    <Text color="secondary">
+                      Executed by {tc.executed_by}
+                      {tc.executed_at ? ` · ${tc.executed_at}` : ''}
+                    </Text>
+                  )}
+                </HStack>
+              </VStack>
               {current.run_id && tc.db_id && (
                 <HStack gap={2}>
                   <Button label="Approve" variant="secondary" size="sm"
@@ -574,6 +786,118 @@ export default function App() {
         ))}
       </span>
     </VStack>
+  );
+
+  const sourcePanel = (
+    <Card><VStack gap={4} padding={5} data-testid="source-panel">
+      <VStack gap={1}>
+        <Heading level={2}>Sources</Heading>
+        <Text color="secondary">
+          Fetch a Jira issue, Azure DevOps work item or Figma design and
+          combine it with the manual requirement. Credentials stay in
+          environment variables — never entered here.
+        </Text>
+      </VStack>
+      <HStack gap={2} wrap="wrap">
+        {SOURCE_TABS.map(([id, label]) => (
+          <Button key={id} label={label} size="sm"
+            variant={sourceTab === id ? 'primary' : 'secondary'}
+            onClick={() => { setSourceTab(id); setSourceError(''); }} />
+        ))}
+      </HStack>
+      {sourceTab === 'manual' && (
+        <Text color="secondary">
+          Manual requirement below. Attach fetched sources as context to
+          combine story, work item and design in one generation.
+        </Text>
+      )}
+      {sourceTab !== 'manual' && !featureEnabled(sourceTab) && (
+        <Text color="secondary">
+          This integration is off. Enable it in Settings
+          (FEATURE_{sourceTab.toUpperCase()}).
+        </Text>
+      )}
+      {sourceTab !== 'manual' && featureEnabled(sourceTab)
+        && !configured[sourceTab] && (
+        <Text color="secondary">
+          Enabled but not configured — set its environment variables
+          (see docs/INTEGRATIONS.md), then fetch.
+        </Text>
+      )}
+      {sourceTab !== 'manual' && (
+        <VStack gap={3}>
+          <span data-testid={sourceTab === 'jira' ? 'source-jira-key'
+            : sourceTab === 'azure_devops' ? 'source-azure-id'
+            : 'source-figma-key'}>
+            <TextInput
+              label={sourceTab === 'jira' ? 'Jira issue key'
+                : sourceTab === 'azure_devops' ? 'Azure DevOps work item ID'
+                : 'Figma file key or URL'}
+              value={sourceInputs[sourceTab]}
+              placeholder={sourceTab === 'jira' ? 'e.g. PROJ-123'
+                : sourceTab === 'azure_devops' ? 'e.g. 12345'
+                : 'File key or https://www.figma.com/design/…'}
+              onChange={(value) => setSourceInputs(
+                (inputs) => ({...inputs, [sourceTab]: value}))} />
+          </span>
+          <HStack>
+            <span data-testid={`source-fetch-${sourceTab}`}>
+              <Button label="Fetch" variant="secondary"
+                onClick={() => fetchSource(sourceTab)} />
+            </span>
+          </HStack>
+        </VStack>
+      )}
+      {sourceError && <Text role="alert">{sourceError}</Text>}
+      {sourcePreview && (
+        <Card><VStack gap={2} padding={4} data-testid="source-preview">
+          <Heading level={3}>
+            {sourcePreview.title || sourcePreview.id}
+          </Heading>
+          <Text color="secondary">
+            {sourcePreview.type} · {sourcePreview.id}
+            {sourcePreview.url ? ` · ${sourcePreview.url}` : ''}
+          </Text>
+          {sourcePreview.requirement && (
+            <Text>{sourcePreview.requirement.slice(0, 600)}</Text>)}
+          {sourcePreview.acceptance_criteria && (
+            <VStack gap={1}>
+              <Text weight="semibold">Acceptance criteria</Text>
+              <Text color="secondary">{sourcePreview.acceptance_criteria}</Text>
+            </VStack>
+          )}
+          {sourcePreview.frames.length > 0 && (
+            <Text color="secondary">
+              Frames: {sourcePreview.frames.join(', ')}
+            </Text>
+          )}
+          {sourcePreview.texts.length > 0 && (
+            <Text color="secondary">
+              Design text: {sourcePreview.texts.slice(0, 20).join(' | ')}
+            </Text>
+          )}
+          <HStack gap={2} wrap="wrap">
+            <Button label="Use as requirement" variant="primary" size="sm"
+              onClick={useSourceAsRequirement} />
+            <Button label="Add as context" variant="secondary" size="sm"
+              onClick={addSourceAsContext} />
+          </HStack>
+        </VStack></Card>
+      )}
+      {attachedSources.length > 0 && (
+        <HStack gap={2} wrap="wrap">
+          {attachedSources.map((source) => (
+            <span key={`${source.type}-${source.id}`}
+              data-testid={`source-chip-${source.type}`}>
+              <Button size="sm" variant="secondary"
+                label={`${source.type}: ${source.id} ×`}
+                onClick={() => setAttachedSources((existing) =>
+                  existing.filter((item) => item !== source))} />
+            </span>
+          ))}
+        </HStack>
+      )}
+    </VStack></Card>
   );
 
   const requirementForm = (
@@ -661,7 +985,10 @@ export default function App() {
           <VStack gap={5}>
             {statCards}
             <Grid columns={{minWidth: 340, max: 2}} gap={5} align="start">
-              {requirementForm}
+              <VStack gap={5}>
+                {sourcePanel}
+                {requirementForm}
+              </VStack>
               {resultsSection}
             </Grid>
           </VStack>

@@ -86,7 +86,12 @@ curl -X POST http://127.0.0.1:8000/api/integrations/jira/import \
 # -> {source, id, feature, requirement, acceptance_criteria, url}
 ```
 
-Feed `feature` / `requirement` straight into `POST /api/agent/run`.
+Acceptance criteria come from `JIRA_ACCEPTANCE_CRITERIA_FIELD`
+(optional custom field id, e.g. `customfield_10020`) or the
+description's Acceptance Criteria section. In the UI, fetch from the
+Generate view's Sources panel and use as requirement or attach as
+context (ADR-0018); or pass the normalised object in `sources[]` to
+`POST /api/generate` / `POST /api/agent/run`.
 
 ## Azure DevOps
 
@@ -130,7 +135,9 @@ FIGMA_ACCESS_TOKEN=...    # Figma personal access token
 ```bash
 curl -X POST http://127.0.0.1:8000/api/integrations/figma/file \
   -H "Content-Type: application/json" -d '{"file_key": "abc123..."}'
-# -> file name, pages, frames and a UI-test hint for the agent
+# file_key also accepts a full figma.com file/design URL
+# -> name, pages, frames, extracted design text (labels/buttons/errors),
+#    and a UI-test hint; attach as a source for per-frame UI cases
 ```
 
 ## Test-management push: TestRail / Zephyr Scale / Xray

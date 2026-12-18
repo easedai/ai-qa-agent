@@ -23,17 +23,32 @@ import json
 import os
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).parent.parent
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "ai_qa_agent.db"
 CASE_STATUSES = ("draft", "approved", "rejected")
+EXECUTION_STATUSES = ("not_run", "pass", "fail", "blocked", "skipped")
 _EDITABLE_CASE_FIELDS = (
     "title", "type", "priority", "preconditions", "steps",
     "test_data", "expected_result", "tags", "status", "reviewer",
+    "actual_result", "execution_status", "bug_id",
+    "executed_by", "executed_at",
 )
+# Columns added after the first release; applied migration-safely.
+_MIGRATIONS = {
+    "runs": {"sources": "TEXT NOT NULL DEFAULT '[]'"},
+    "test_cases": {
+        "sources": "TEXT NOT NULL DEFAULT '[]'",
+        "actual_result": "TEXT NOT NULL DEFAULT ''",
+        "execution_status": "TEXT NOT NULL DEFAULT 'not_run'",
+        "bug_id": "TEXT NOT NULL DEFAULT ''",
+        "executed_by": "TEXT NOT NULL DEFAULT ''",
+        "executed_at": "TEXT NOT NULL DEFAULT ''",
+    },
+}
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -54,6 +69,7 @@ CREATE TABLE IF NOT EXISTS runs (
     engine TEXT NOT NULL DEFAULT '',
     coverage TEXT NOT NULL DEFAULT '{}',
     risks_and_gaps TEXT NOT NULL DEFAULT '[]',
+    sources TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS test_cases (
@@ -70,6 +86,12 @@ CREATE TABLE IF NOT EXISTS test_cases (
     tags TEXT NOT NULL DEFAULT '[]',
     status TEXT NOT NULL DEFAULT 'draft',
     reviewer TEXT NOT NULL DEFAULT '',
+    sources TEXT NOT NULL DEFAULT '[]',
+    actual_result TEXT NOT NULL DEFAULT '',
+    execution_status TEXT NOT NULL DEFAULT 'not_run',
+    bug_id TEXT NOT NULL DEFAULT '',
+    executed_by TEXT NOT NULL DEFAULT '',
+    executed_at TEXT NOT NULL DEFAULT '',
     version INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -112,14 +134,34 @@ def _connect() -> Iterator[sqlite3.Connection]:
     connection.execute("PRAGMA foreign_keys = ON")
     try:
         connection.executescript(_SCHEMA)
+        _migrate(connection)
         yield connection
         connection.commit()
     finally:
         connection.close()
 
 
+def _migrate(connection: sqlite3.Connection) -> None:
+    """Add post-release columns to pre-existing databases (idempotent)."""
+    for table, columns in _MIGRATIONS.items():
+        existing = {row["name"] for row in
+                    connection.execute(f"PRAGMA table_info({table})")}
+        for column, definition in columns.items():
+            if column not in existing:
+                # Concurrent first-connect migration (parallel workers).
+                with suppress(sqlite3.OperationalError):
+                    connection.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
 def _project_dict(row: sqlite3.Row) -> dict:
     return dict(row)
+
+
+def _bug_url(bug_id: str) -> str:
+    from .sources import bug_url
+
+    return bug_url(bug_id or "")
 
 
 def _case_dict(row: sqlite3.Row) -> dict:
@@ -138,6 +180,13 @@ def _case_dict(row: sqlite3.Row) -> dict:
         "tags": json.loads(data["tags"] or "[]"),
         "status": data["status"],
         "reviewer": data["reviewer"],
+        "sources": json.loads(data.get("sources") or "[]"),
+        "actual_result": data.get("actual_result", ""),
+        "execution_status": data.get("execution_status", "not_run"),
+        "bug_id": data.get("bug_id", ""),
+        "bug_url": _bug_url(data.get("bug_id", "")),
+        "executed_by": data.get("executed_by", ""),
+        "executed_at": data.get("executed_at", ""),
         "version": data["version"],
         "created_at": data["created_at"],
         "updated_at": data["updated_at"],
@@ -157,6 +206,7 @@ def _run_dict(row: sqlite3.Row, cases: list[dict] | None = None) -> dict:
         "engine": data["engine"],
         "coverage": json.loads(data["coverage"] or "{}"),
         "risks_and_gaps": json.loads(data["risks_and_gaps"] or "[]"),
+        "sources": json.loads(data.get("sources") or "[]"),
         "created_at": data["created_at"],
     }
     if "case_count" in data:
@@ -240,7 +290,8 @@ def save_run(*, kind: str, feature: str, requirement: str = "",
              acceptance_criteria: str = "", goal: str = "", engine: str = "",
              coverage: dict | None = None, risks_and_gaps: list | None = None,
              test_cases: list[dict] | None = None,
-             project_id: int | None = None) -> dict:
+             project_id: int | None = None,
+             sources: list[dict] | None = None) -> dict:
     """Persist one generate/agent run and its cases.
 
     Returns ``{"project_id", "run_id", "test_cases"}`` where the cases
@@ -253,11 +304,12 @@ def save_run(*, kind: str, feature: str, requirement: str = "",
             project_id = _get_or_create_project_id(connection, feature)
         cursor = connection.execute(
             "INSERT INTO runs (project_id, kind, feature, requirement, "
-            "acceptance_criteria, goal, engine, coverage, risks_and_gaps, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "acceptance_criteria, goal, engine, coverage, risks_and_gaps, sources, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (project_id, kind, feature, requirement, acceptance_criteria, goal,
              engine, json.dumps(coverage or {}),
-             json.dumps(risks_and_gaps or []), now),
+             json.dumps(risks_and_gaps or []),
+             json.dumps(sources or []), now),
         )
         run_id = cursor.lastrowid
         connection.execute(
@@ -268,21 +320,35 @@ def save_run(*, kind: str, feature: str, requirement: str = "",
             case_cursor = connection.execute(
                 "INSERT INTO test_cases (run_id, case_key, title, type, priority, "
                 "preconditions, steps, test_data, expected_result, tags, status, "
-                "reviewer, version, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', '', 1, ?, ?)",
+                "reviewer, sources, actual_result, execution_status, bug_id, "
+                "executed_by, executed_at, version, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', '', ?, ?, ?, ?, ?, ?, 1, ?, ?)",
                 (run_id, str(case.get("id", "")), str(case.get("title", "")),
                  str(case.get("type", "")), str(case.get("priority", "")),
                  str(case.get("preconditions", "")),
                  json.dumps(case.get("steps", [])),
                  str(case.get("test_data", "")),
                  str(case.get("expected_result", "")),
-                 json.dumps(case.get("tags", [])), now, now),
+                 json.dumps(case.get("tags", [])),
+                 json.dumps(case.get("sources", [])),
+                 str(case.get("actual_result", "")),
+                 str(case.get("execution_status") or "not_run"),
+                 str(case.get("bug_id", "")),
+                 str(case.get("executed_by", "")),
+                 str(case.get("executed_at", "")), now, now),
             )
             saved_cases.append({
                 **case,
                 "db_id": case_cursor.lastrowid,
                 "status": "draft",
                 "reviewer": "",
+                "sources": case.get("sources", []),
+                "actual_result": case.get("actual_result", ""),
+                "execution_status": case.get("execution_status") or "not_run",
+                "bug_id": case.get("bug_id", ""),
+                "bug_url": _bug_url(case.get("bug_id", "")),
+                "executed_by": case.get("executed_by", ""),
+                "executed_at": case.get("executed_at", ""),
                 "version": 1,
             })
     return {"project_id": project_id, "run_id": run_id, "test_cases": saved_cases}
@@ -337,6 +403,15 @@ def update_case(case_id: int, fields: dict) -> dict | None:
             f"Invalid status {updates['status']!r}. "
             f"Use one of: {', '.join(CASE_STATUSES)}."
         )
+    if ("execution_status" in updates
+            and updates["execution_status"] not in EXECUTION_STATUSES):
+        raise ValueError(
+            f"Invalid execution_status {updates['execution_status']!r}. "
+            f"Use one of: {', '.join(EXECUTION_STATUSES)}."
+        )
+    if (updates.get("execution_status") not in (None, "not_run")
+            and not updates.get("executed_at")):
+        updates["executed_at"] = _now()
     with _connect() as connection:
         row = connection.execute(
             "SELECT * FROM test_cases WHERE id = ?", (case_id,)

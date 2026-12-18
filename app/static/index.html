@@ -31,6 +31,30 @@
 
   <main class="layout" data-view="generate">
     <section class="panel" aria-labelledby="inputHeading">
+      <fieldset data-testid="source-panel">
+        <legend>Sources</legend>
+        <p class="hint">Fetch a Jira issue, Azure DevOps work item or Figma
+          design and combine it with the manual requirement. Credentials stay
+          in environment variables — never entered here.</p>
+        <div class="actions" role="tablist" aria-label="Source type">
+          <button type="button" data-source-tab="manual" class="primary">Manual</button>
+          <button type="button" data-source-tab="jira">Jira</button>
+          <button type="button" data-source-tab="azure_devops">Azure DevOps</button>
+          <button type="button" data-source-tab="figma">Figma</button>
+        </div>
+        <div id="sourceFetch" hidden>
+          <label><span id="sourceInputLabel">Identifier</span>
+            <input id="sourceInput" type="text" />
+          </label>
+          <p id="sourceState" class="hint"></p>
+          <div class="actions">
+            <button id="sourceFetchBtn" type="button">Fetch</button>
+          </div>
+        </div>
+        <p id="sourceError" class="status" role="alert"></p>
+        <div id="sourcePreview" data-testid="source-preview" hidden></div>
+        <div id="sourceChips" class="actions"></div>
+      </fieldset>
       <h2 id="inputHeading">Requirement</h2>
       <label>Feature name
         <input id="feature" type="text" placeholder="e.g. User login" value="User login" />
@@ -88,7 +112,15 @@
         <select id="priorityFilter" aria-label="Filter by priority">
           <option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option>
         </select>
+        <select id="executionFilter" data-testid="execution-filter"
+          aria-label="Filter by execution status">
+          <option value="">All execution statuses</option>
+          <option value="not_run">Not Run</option><option value="pass">Pass</option>
+          <option value="fail">Fail</option><option value="blocked">Blocked</option>
+          <option value="skipped">Skipped</option>
+        </select>
       </div>
+      <p id="executionSummary" data-testid="execution-summary" class="hint"></p>
 
       <div id="results" data-testid="results" class="results"></div>
     </section>

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Living document |
-| Version | 1.4.0 |
+| Version | 1.5.0 |
 | Last updated | 2026-12-18 |
 | Related | [Architecture](ARCHITECTURE.md) · [Agent & skills](AGENT.md) · [Integrations](INTEGRATIONS.md) · [ADRs](adr/README.md) |
 
@@ -198,3 +198,14 @@ Validation is declarative (Pydantic) at the boundary.
 4. Requirement-change impact analysis.
 5. Exploratory browser agent and self-healing locator suggestions.
 6. LLM evaluation mode (hallucination/faithfulness/bias cases).
+
+
+## Multi-source inputs & execution tracking (ADR-0018, v1.5.0)
+
+Generate view source panel (Manual/Jira/Azure DevOps/Figma) fetches,
+previews and attaches sources; `app/sources.py` merges labelled context
+blocks and derives per-case traceability. Cases carry execution fields
+(actual result, status, bug id, executed by/at) persisted in SQLite,
+shown with summary stats/filter in both UIs, and included in CSV/
+Markdown/JSON exports and test-management push. Phase 2: create-bug,
+CSV re-import, linked items/attachments, Figma thumbnails, re-sync.

@@ -46,6 +46,14 @@ class TestCase:
     test_data: str
     expected_result: str
     tags: list[str] = field(default_factory=list)
+    # Traceability to attached sources, e.g. ["JIRA:PROJ-123", "FIGMA:abc"].
+    sources: list[str] = field(default_factory=list)
+    # Execution recording (ADR-0018); blank/not_run until executed.
+    actual_result: str = ""
+    execution_status: str = "not_run"  # not_run|pass|fail|blocked|skipped
+    bug_id: str = ""
+    executed_by: str = ""
+    executed_at: str = ""
 
 
 @dataclass
@@ -56,6 +64,7 @@ class GenerationResult:
     coverage: dict
     risks_and_gaps: list[str]
     warning: str | None = None
+    sources: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -283,12 +292,29 @@ def _generic_cases(feature: str, criteria: list[str], wanted: set[str]) -> list[
 
 
 def generate_demo(feature: str, requirement: str, criteria_text: str,
-                  test_types: list[str], max_cases: int) -> GenerationResult:
+                  test_types: list[str], max_cases: int,
+                  sources: list[dict] | None = None) -> GenerationResult:
     wanted = {t for t in test_types if t in TEST_TYPES} or set(TEST_TYPES)
     criteria = _clean_lines(criteria_text) or _sentences(requirement)[:4]
     text = f"{feature} {requirement} {criteria_text}".lower()
 
     raw: list[tuple] = []
+    if "ui" in wanted:
+        for source in sources or []:
+            if source.get("type") != "figma":
+                continue
+            texts = source.get("texts") or []
+            for frame in (source.get("frames") or [])[:10]:
+                raw.append((
+                    f"Figma frame '{frame}' matches the design", "ui", "High",
+                    [f"Open the '{frame}' screen",
+                     "Compare layout, labels and actions with the Figma frame"
+                     + (f" (design text: {', '.join(texts[:8])})" if texts else ""),
+                     "Trigger empty, error and success states"],
+                    "Figma frame as reference",
+                    "Screen matches the design frame; labels/buttons/errors "
+                    "match the design text and states are handled.",
+                ))
     for keyword, ideas in _DOMAIN_RULES.items():
         if keyword in text:
             raw.extend(i for i in ideas if i[1] in wanted)
@@ -372,7 +398,8 @@ def _llm_prompt(feature: str, requirement: str, criteria_text: str,
 
 
 def generate_llm(feature: str, requirement: str, criteria_text: str,
-                 test_types: list[str], max_cases: int) -> GenerationResult:
+                 test_types: list[str], max_cases: int,
+                 sources: list[dict] | None = None) -> GenerationResult:
     from .llm import get_provider
 
     provider = get_provider()
@@ -411,17 +438,35 @@ def generate_llm(feature: str, requirement: str, criteria_text: str,
 
 def generate(feature: str, requirement: str, criteria_text: str = "",
              test_types: list[str] | None = None, max_cases: int = 20,
-             engine: str = "auto") -> GenerationResult:
-    """Generate test cases, preferring the selected LLM provider."""
-    from .llm import selected_provider_name
+             engine: str = "auto",
+             sources: list[dict] | None = None) -> GenerationResult:
+    """Generate test cases, preferring the selected LLM provider.
 
+    ``sources`` are normalised multi-source inputs (Jira/Azure/Figma);
+    they are merged into labelled context blocks and each case gets
+    deterministic traceability (see app.sources, ADR-0018).
+    """
+    from .llm import selected_provider_name
+    from .sources import combine_inputs, normalise_sources, traceability_for
+
+    normalised = normalise_sources(sources)
+    if normalised:
+        feature, requirement, criteria_text = combine_inputs(
+            feature, requirement, criteria_text, normalised)
     test_types = test_types or list(TEST_TYPES)
     max_cases = max(1, min(max_cases, 50))
     if engine in ("auto", "llm") and selected_provider_name():
         try:
-            return generate_llm(feature, requirement, criteria_text, test_types, max_cases)
+            result = generate_llm(feature, requirement, criteria_text,
+                                  test_types, max_cases, normalised)
         except Exception as exc:  # never hard-fail in front of the user
-            result = generate_demo(feature, requirement, criteria_text, test_types, max_cases)
+            result = generate_demo(feature, requirement, criteria_text,
+                                   test_types, max_cases, normalised)
             result.warning = f"LLM generation failed ({type(exc).__name__}); demo engine used instead."
-            return result
-    return generate_demo(feature, requirement, criteria_text, test_types, max_cases)
+    else:
+        result = generate_demo(feature, requirement, criteria_text,
+                               test_types, max_cases, normalised)
+    result.sources = normalised
+    for case in result.test_cases:
+        case.sources = traceability_for(case.type, normalised)
+    return result

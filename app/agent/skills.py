@@ -38,6 +38,8 @@ class AgentContext:
     openapi_spec: dict | str | None = None
     # Optional existing suite for duplicate_detection.
     existing_cases: list[dict] = field(default_factory=list)
+    # Attached multi-source inputs (Jira/Azure/Figma), ADR-0018.
+    sources: list[dict] = field(default_factory=list)
     # Filled in by the orchestrator once test cases exist.
     test_cases: list[dict] = field(default_factory=list)
     # Artefacts produced by earlier skills, keyed by skill name, so

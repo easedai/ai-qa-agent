@@ -27,8 +27,20 @@ offline engine instead of erroring.
 - **Risks & gaps analysis** — flags vague wording, missing acceptance
   criteria, undescribed error handling, permissions and limits, like a QA
   engineer reviewing a story before writing tests
-- Search, filter by type/priority, remove cases
-- Export to CSV (for TestRail/Zephyr/Excel import), Markdown or JSON
+- **Multi-source inputs** (ADR-0018) — fetch a Jira issue, Azure DevOps
+  work item or Figma design (file key or URL) from the Generate view,
+  preview it, then use it as the requirement or attach it as context;
+  sources combine with manual text in one generation/agent run, cases
+  carry traceability (`JIRA:PROJ-123`, `FIGMA:…`), and saved runs record
+  their sources. Jira/Azure acceptance criteria and Figma design text
+  (labels/buttons/errors) are extracted
+- **Execution tracking** (ADR-0018) — record Actual Result, Status
+  (Not Run/Pass/Fail/Blocked/Skipped), Bug ID, executed by/at per case
+  in the UI (persisted), with pass-rate summary and status filter;
+  Bug IDs auto-link when Jira/Azure base URLs are configured
+- Search, filter by type/priority/execution status, remove cases
+- Export to CSV (for TestRail/Zephyr/Excel import), Markdown or JSON —
+  all include Sources, Actual Result, Status, Bug ID, Executed By/At
 - **Persistence + review workflow** — projects, runs and cases auto-save
   to SQLite (`FEATURE_PERSISTENCE`, on by default); history panel in both
   UIs, edit/approve/reject cases with reviewer and version tracking
@@ -204,7 +216,9 @@ curl -X POST http://127.0.0.1:8000/api/generate \
   (`{report, run_label?}`); `GET /api/analytics/summary|flaky|failures|trends`
   — pass rate, flakiness ranking + quarantine, failure clusters, trends
   (`FEATURE_ANALYTICS`)
+- `POST /api/sources/combine` — preview merged manual + Jira/Azure/Figma input
 - `POST /api/export` — export cases as `csv`, `markdown` or `json`
+  (includes execution columns)
 - `POST/GET /api/projects`, `GET/DELETE /api/projects/{id}` — saved projects
 - `GET  /api/runs` / `GET /api/runs/{id}` — run history with saved cases
 - `PATCH /api/cases/{id}` — edit a case and/or set status

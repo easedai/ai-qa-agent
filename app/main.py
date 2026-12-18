@@ -24,6 +24,13 @@ from .generator import TEST_TYPES, generate
 from .integrations import INTEGRATION_CLIENTS, IntegrationNotConfigured
 from .llm import provider_status, selected_provider_name
 from .openapi import OpenAPIError, generate_from_openapi
+from .sources import (
+    EXECUTION_LABELS,
+    bug_url,
+    execution_summary,
+    normalise_sources,
+    parse_figma_key,
+)
 
 STATIC_DIR = Path(__file__).parent / "static"
 ASTRYX_DIST_DIR = Path(__file__).parent.parent / "frontend" / "dist"
@@ -32,16 +39,34 @@ app = FastAPI(
     title="AI QA Agent",
     description="QA agent with reusable skills: turn requirements into reviewed "
                 "test cases, coverage analysis and Playwright automation.",
-    version="1.4.0",
+    version="1.5.0",
 )
 
 
 app.add_middleware(hardening.HardeningMiddleware)
 
 
+class SourceInput(BaseModel):
+    """One attached source fetched from Jira/Azure DevOps/Figma."""
+
+    type: str = Field(..., pattern="^(jira|azure_devops|figma)$")
+    id: str = Field(default="", max_length=120)
+    title: str = Field(default="", max_length=300)
+    requirement: str = Field(default="", max_length=8000)
+    acceptance_criteria: str = Field(default="", max_length=8000)
+    context: str = Field(default="", max_length=8000)
+    frames: list[str] = Field(default_factory=list, max_length=50)
+    texts: list[str] = Field(default_factory=list, max_length=100)
+    url: str = Field(default="", max_length=500)
+
+
 class GenerateRequest(BaseModel):
     feature: str = Field(..., min_length=2, max_length=120, examples=["User login"])
-    requirement: str = Field(..., min_length=10, max_length=8000)
+    requirement: str = Field(default="", max_length=8000)
+    sources: list[SourceInput] = Field(
+        default_factory=list, max_length=10,
+        description="Attached Jira/Azure DevOps/Figma sources to combine "
+                    "with the manual requirement (ADR-0018).")
     acceptance_criteria: str = Field(default="", max_length=8000)
     test_types: list[str] = Field(default_factory=lambda: list(TEST_TYPES))
     max_cases: int = Field(default=20, ge=1, le=50)
@@ -91,6 +116,37 @@ class AgentRunRequest(GenerateRequest):
     )
 
 
+def _validate_input(payload: GenerateRequest) -> list[dict]:
+    """Manual requirement and/or attached sources must carry substance."""
+    sources = normalise_sources(
+        [source.model_dump() for source in payload.sources])
+    combined = payload.requirement.strip() + "".join(
+        source["requirement"] + source["context"] for source in sources)
+    if len(combined.strip()) < 10:
+        raise HTTPException(
+            status_code=422,
+            detail="Add a requirement of at least a sentence, or attach "
+                   "a Jira/Azure DevOps/Figma source.")
+    return sources
+
+
+def _enrich_cases(data: dict) -> dict:
+    cases = []
+    for case in data.get("test_cases", []):
+        cases.append({
+            **case,
+            "sources": case.get("sources", []),
+            "actual_result": case.get("actual_result", ""),
+            "execution_status": case.get("execution_status") or "not_run",
+            "bug_id": case.get("bug_id", ""),
+            "bug_url": case.get("bug_url") or bug_url(case.get("bug_id", "")),
+            "executed_by": case.get("executed_by", ""),
+            "executed_at": case.get("executed_at", ""),
+        })
+    return {**data, "test_cases": cases,
+            "execution_summary": execution_summary(cases)}
+
+
 def _persistence_enabled() -> bool:
     return is_enabled("persistence")
 
@@ -111,6 +167,7 @@ def _save_run(kind: str, payload: GenerateRequest, data: dict,
     Backwards compatible: only adds run_id/project_id and enriches each
     test case with db_id/status/reviewer/version.
     """
+    data = _enrich_cases(data)
     if not _persistence_enabled():
         return {**data, "run_id": None, "project_id": None}
     try:
@@ -125,11 +182,13 @@ def _save_run(kind: str, payload: GenerateRequest, data: dict,
             risks_and_gaps=data.get("risks_and_gaps", []),
             test_cases=data.get("test_cases", []),
             project_id=payload.project_id,
+            sources=data.get("sources", []),
         )
     except Exception:  # persistence must never break generation
         return {**data, "run_id": None, "project_id": None}
-    return {**data, "run_id": saved["run_id"], "project_id": saved["project_id"],
-            "test_cases": saved["test_cases"]}
+    return _enrich_cases({**data, "run_id": saved["run_id"],
+                          "project_id": saved["project_id"],
+                          "test_cases": saved["test_cases"]})
 
 
 @app.get("/api/health")
@@ -160,6 +219,7 @@ def llm_providers() -> dict:
 
 @app.post("/api/generate")
 def generate_test_cases(payload: GenerateRequest) -> dict:
+    sources = _validate_input(payload)
     result = generate(
         feature=payload.feature.strip(),
         requirement=payload.requirement.strip(),
@@ -167,6 +227,7 @@ def generate_test_cases(payload: GenerateRequest) -> dict:
         test_types=payload.test_types,
         max_cases=payload.max_cases,
         engine=payload.engine,
+        sources=sources,
     )
     return _save_run("generate", payload, result.to_dict())
 
@@ -180,6 +241,7 @@ def agent_skills() -> dict:
 @app.post("/api/agent/run")
 def run_agent(payload: AgentRunRequest) -> dict:
     """Run the QA agent: plan skills, execute them, return trace + artefacts."""
+    sources = _validate_input(payload)
     skills = payload.skills
     if not is_enabled("openapi"):
         skills = [s for s in (skills or QAAgent().plan(payload.goal))
@@ -207,6 +269,7 @@ def run_agent(payload: AgentRunRequest) -> dict:
             failure_log=payload.failure_log,
             openapi_spec=payload.openapi_spec,
             existing_cases=payload.existing_cases,
+            sources=sources,
             requested_skills=skills,
         )
     except ValueError as exc:
@@ -240,6 +303,7 @@ def generate_from_openapi_spec(payload: OpenAPIGenerateRequest) -> dict:
         result = generate_from_openapi(payload.spec, max_cases=payload.max_cases)
     except OpenAPIError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    result = _enrich_cases(result)
     if not _persistence_enabled():
         return {**result, "run_id": None, "project_id": None}
     try:
@@ -257,9 +321,9 @@ def generate_from_openapi_spec(payload: OpenAPIGenerateRequest) -> dict:
         )
     except Exception:  # persistence must never break generation
         return {**result, "run_id": None, "project_id": None}
-    return {**result, "run_id": saved["run_id"],
-            "project_id": saved["project_id"],
-            "test_cases": saved["test_cases"]}
+    return _enrich_cases({**result, "run_id": saved["run_id"],
+                          "project_id": saved["project_id"],
+                          "test_cases": saved["test_cases"]})
 
 
 # ---------------------------------------------------------------------------
@@ -283,7 +347,8 @@ class SlackNotifyRequest(BaseModel):
 
 
 class FigmaFileRequest(BaseModel):
-    file_key: str = Field(..., min_length=5, max_length=100)
+    # Raw file key or a full figma.com file/design URL.
+    file_key: str = Field(..., min_length=5, max_length=500)
 
 
 @app.get("/api/features")
@@ -388,7 +453,29 @@ def slack_notify(payload: SlackNotifyRequest) -> dict:
 
 @app.post("/api/integrations/figma/file")
 def figma_file(payload: FigmaFileRequest) -> dict:
-    return _integration_client("figma").file_summary(payload.file_key)
+    return _integration_client("figma").file_summary(parse_figma_key(payload.file_key))
+
+class SourcesCombineRequest(BaseModel):
+    feature: str = Field(default="", max_length=120)
+    requirement: str = Field(default="", max_length=8000)
+    acceptance_criteria: str = Field(default="", max_length=8000)
+    sources: list[SourceInput] = Field(default_factory=list, max_length=10)
+
+
+@app.post("/api/sources/combine")
+def sources_combine(payload: SourcesCombineRequest) -> dict:
+    """Preview the merged requirement/criteria from manual + sources."""
+    from .sources import combine_inputs, source_ref
+
+    sources = normalise_sources(
+        [source.model_dump() for source in payload.sources])
+    feature, requirement, criteria = combine_inputs(
+        payload.feature, payload.requirement,
+        payload.acceptance_criteria, sources)
+    return {"feature": feature, "requirement": requirement,
+            "acceptance_criteria": criteria, "sources": sources,
+            "source_refs": [source_ref(source) for source in sources]}
+
 
 class DuplicatesRequest(BaseModel):
     test_cases: list[dict] = Field(default_factory=list)
@@ -484,6 +571,12 @@ class CasePatchRequest(BaseModel):
     tags: list[str] | None = None
     status: str | None = Field(default=None, pattern="^(draft|approved|rejected)$")
     reviewer: str | None = Field(default=None, max_length=120)
+    actual_result: str | None = Field(default=None, max_length=4000)
+    execution_status: str | None = Field(
+        default=None, pattern="^(not_run|pass|fail|blocked|skipped)$")
+    bug_id: str | None = Field(default=None, max_length=120)
+    executed_by: str | None = Field(default=None, max_length=120)
+    executed_at: str | None = Field(default=None, max_length=64)
 
 
 @app.post("/api/projects", status_code=201)
@@ -528,7 +621,7 @@ def get_run(run_id: int) -> dict:
     run = storage.get_run(run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found.")
-    return run
+    return {**run, "execution_summary": execution_summary(run["test_cases"])}
 
 
 @app.patch("/api/cases/{case_id}")
@@ -545,7 +638,7 @@ def patch_case(case_id: int, payload: CasePatchRequest) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if case is None:
         raise HTTPException(status_code=404, detail="Test case not found.")
-    return case
+    return {**case, "bug_url": bug_url(case.get("bug_id", ""))}
 
 
 # ---------------------------------------------------------------------------
@@ -602,7 +695,7 @@ def analytics_trends() -> dict:
 @app.post("/api/export")
 def export_test_cases(payload: ExportRequest) -> PlainTextResponse:
     """Server-side export, so the same formatting is available to API clients."""
-    cases = payload.test_cases
+    cases = _enrich_cases({"test_cases": payload.test_cases})["test_cases"]
     if payload.format == "json":
         import json
 
@@ -612,13 +705,20 @@ def export_test_cases(payload: ExportRequest) -> PlainTextResponse:
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(["ID", "Title", "Type", "Priority", "Preconditions",
-                         "Steps", "Test Data", "Expected Result", "Tags"])
+                         "Steps", "Test Data", "Expected Result", "Tags",
+                         "Sources", "Actual Result", "Status", "Bug ID",
+                         "Executed By", "Executed At"])
         for c in cases:
             writer.writerow([
                 c.get("id", ""), c.get("title", ""), c.get("type", ""), c.get("priority", ""),
                 c.get("preconditions", ""), " | ".join(c.get("steps", [])),
                 c.get("test_data", ""), c.get("expected_result", ""),
                 ", ".join(c.get("tags", [])),
+                ", ".join(c.get("sources", [])),
+                c.get("actual_result", ""),
+                EXECUTION_LABELS.get(c.get("execution_status", "not_run"), "Not Run"),
+                c.get("bug_id", ""), c.get("executed_by", ""),
+                c.get("executed_at", ""),
             ])
         return PlainTextResponse(buffer.getvalue(), media_type="text/csv")
 
@@ -632,6 +732,13 @@ def export_test_cases(payload: ExportRequest) -> PlainTextResponse:
             *[f"  {i}. {step}" for i, step in enumerate(c.get("steps", []), 1)],
             f"- **Test data:** {c.get('test_data', '')}",
             f"- **Expected result:** {c.get('expected_result', '')}",
+            f"- **Sources:** {', '.join(c.get('sources', []))}",
+            f"- **Actual result:** {c.get('actual_result', '')}",
+            "- **Status:** " + EXECUTION_LABELS.get(
+                c.get("execution_status", "not_run"), "Not Run"),
+            f"- **Bug ID:** {c.get('bug_id', '')}",
+            f"- **Executed by:** {c.get('executed_by', '')}",
+            f"- **Executed at:** {c.get('executed_at', '')}",
             "",
         ]
     return PlainTextResponse("\n".join(lines), media_type="text/markdown")

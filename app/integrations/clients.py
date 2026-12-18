@@ -57,6 +57,25 @@ def _adf_to_text(node) -> str:
     return ""
 
 
+def _extract_acceptance_criteria(text: str, fields: dict) -> str:
+    """Acceptance criteria from a configured custom field or the
+    description's Acceptance Criteria section (common Jira layouts)."""
+    custom_field = os.getenv("JIRA_ACCEPTANCE_CRITERIA_FIELD", "").strip()
+    candidates = []
+    if custom_field:
+        candidates.append(fields.get(custom_field))
+    # Common AC custom fields are often plain/ADF text; only trust a
+    # field whose name cannot be known here when explicitly configured.
+    for value in candidates:
+        extracted = _adf_to_text(value or "").strip() if not isinstance(value, str) else value.strip()
+        if extracted:
+            return extracted
+    match = re.search(
+        r"acceptance criteria\s*:?\s*\n(.*?)(?:\n\s*\n[A-Z][^\n]{0,60}:\s*\n|\Z)",
+        text or "", flags=re.I | re.S)
+    return match.group(1).strip() if match else ""
+
+
 class JiraClient:
     """Import a Jira issue as a requirement. Toggle: FEATURE_JIRA."""
 
@@ -84,12 +103,18 @@ class JiraClient:
         response.raise_for_status()
         fields = response.json().get("fields", {})
         description = _adf_to_text(fields.get("description") or "").strip()
+        criteria = _extract_acceptance_criteria(description, fields)
         return {
             "source": "jira",
+            "type": "jira",
             "id": issue_key,
             "feature": fields.get("summary", issue_key),
+            "title": fields.get("summary", issue_key),
             "requirement": description or fields.get("summary", ""),
-            "acceptance_criteria": "",
+            "acceptance_criteria": criteria,
+            "context": "",
+            "frames": [],
+            "texts": [],
             "url": f"{self.base_url}/browse/{issue_key}",
         }
 
@@ -123,11 +148,16 @@ class AzureDevOpsClient:
         fields = response.json().get("fields", {})
         return {
             "source": "azure_devops",
+            "type": "azure_devops",
             "id": str(work_item_id),
             "feature": fields.get("System.Title", f"Work item {work_item_id}"),
+            "title": fields.get("System.Title", f"Work item {work_item_id}"),
             "requirement": _strip_html(fields.get("System.Description", "")),
             "acceptance_criteria": _strip_html(
                 fields.get("Microsoft.VSTS.Common.AcceptanceCriteria", "")),
+            "context": "",
+            "frames": [],
+            "texts": [],
             "url": (f"https://dev.azure.com/{self.org}/{self.project}"
                     f"/_workitems/edit/{work_item_id}"),
         }
@@ -200,13 +230,37 @@ class FigmaClient:
             for child in page.get("children", []):
                 if child.get("type") in ("FRAME", "COMPONENT"):
                     frames.append(child.get("name", ""))
+        texts: list[str] = []
+
+        def collect_text(node) -> None:
+            if len(texts) >= 100 or not isinstance(node, dict):
+                return
+            if node.get("type") == "TEXT":
+                value = str(node.get("characters", "")).strip()
+                if value and value not in texts:
+                    texts.append(value[:200])
+            for child in node.get("children", []) or []:
+                collect_text(child)
+
+        collect_text(document)
+        name = data.get("name", "")
         return {
             "source": "figma",
+            "type": "figma",
             "id": file_key,
-            "name": data.get("name", ""),
+            "name": name,
+            "title": name,
+            "feature": name,
+            "requirement": (
+                f"Figma design '{name}' with frames: "
+                + ", ".join(frames[:50])) if frames else f"Figma design '{name}'.",
+            "acceptance_criteria": "",
+            "context": "Design text (labels/buttons/errors): "
+                       + " | ".join(texts) if texts else "",
             "last_modified": data.get("lastModified", ""),
             "pages": pages,
             "frames": frames[:50],
+            "texts": texts,
             "url": f"https://www.figma.com/file/{file_key}",
             "ui_test_hint": (
                 "Generate UI cases for each frame: layout, empty/error states, "
@@ -233,6 +287,35 @@ def _steps_text(case: dict) -> str:
     if isinstance(steps, str):
         steps = [steps]
     return "\n".join(f"{i}. {step}" for i, step in enumerate(steps, start=1))
+
+
+def _execution_text(case: dict) -> str:
+    """Execution result for test-management push (where sensible)."""
+    parts = []
+    status = str(case.get("execution_status") or "not_run")
+    if status != "not_run":
+        parts.append(f"Execution status: {status}")
+    if case.get("actual_result"):
+        parts.append(f"Actual result: {case['actual_result']}")
+    if case.get("bug_id"):
+        parts.append(f"Bug ID: {case['bug_id']}")
+    if case.get("executed_by"):
+        parts.append(f"Executed by: {case['executed_by']}")
+    if case.get("executed_at"):
+        parts.append(f"Executed at: {case['executed_at']}")
+    return "\n".join(parts)
+
+
+def _with_execution(text: str, case: dict) -> str:
+    execution = _execution_text(case)
+    return text + (f"\n\n{execution}" if execution else "")
+
+
+def _refs_text(case: dict) -> str:
+    refs = list(case.get("tags") or []) + list(case.get("sources") or [])
+    if case.get("bug_id"):
+        refs.append(str(case["bug_id"]))
+    return ", ".join(dict.fromkeys(refs))
 
 
 def _preconditions_text(case: dict) -> str:
@@ -291,9 +374,9 @@ class TestRailClient:
                     "priority_id": _PRIORITY_IDS.get(
                         str(case.get("priority", "medium")).lower(), 2),
                     "custom_preconds": _preconditions_text(case),
-                    "custom_steps": _steps_text(case),
+                    "custom_steps": _with_execution(_steps_text(case), case),
                     "custom_expected": case.get("expected_result", ""),
-                    "refs": ", ".join(case.get("tags") or []),
+                    "refs": _refs_text(case),
                 },
             )
             response.raise_for_status()
@@ -336,10 +419,10 @@ class ZephyrClient:
                 json={
                     "projectKey": self.project_key,
                     "name": case.get("title", "Untitled case"),
-                    "objective": case.get("expected_result", ""),
+                    "objective": _with_execution(case.get("expected_result", ""), case),
                     "precondition": _preconditions_text(case),
                     "priorityName": str(case.get("priority", "medium")).title(),
-                    "labels": case.get("tags") or [],
+                    "labels": list(dict.fromkeys(list(case.get("tags") or []) + list(case.get("sources") or []))),
                     "testScript": {
                         "type": "STEP_BY_STEP",
                         "steps": [
@@ -410,8 +493,8 @@ class XrayClient:
                     "fields": {
                         "project": {"key": self.project_key},
                         "summary": case.get("title", "Untitled case"),
-                        "description": _preconditions_text(case),
-                        "labels": case.get("tags") or [],
+                        "description": _with_execution(_preconditions_text(case), case),
+                        "labels": list(dict.fromkeys(list(case.get("tags") or []) + list(case.get("sources") or []))),
                     },
                     "steps": [
                         {"action": str(step),
