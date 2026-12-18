@@ -68,6 +68,22 @@ def test_features_and_integrations_endpoints():
         "visual_regression", "k6", "auth", "rate_limit", "audit_log",
         "metrics", "security_headers", "astryx_frontend"}
 
+    # Every toggle belongs to exactly one logical Settings group.
+    payload = client.get("/api/features").json()
+    groups = payload["groups"]
+    assert [g["name"] for g in groups] == [
+        "core", "llm_providers", "integrations", "quality_skills",
+        "platform_security"]
+    assert all(g["title"] and g["description"] for g in groups)
+    assert {f["group"] for f in features} == {g["name"] for g in groups}
+    by_group = {}
+    for feature in features:
+        by_group.setdefault(feature["group"], set()).add(feature["name"])
+    assert by_group["integrations"] == {
+        "jira", "azure_devops", "slack", "figma", "testrail", "zephyr", "xray"}
+    assert by_group["core"] == {
+        "playwright", "github_actions", "persistence", "astryx_frontend"}
+
     toggled = client.post("/api/features/slack", json={"enabled": True})
     assert toggled.json() == {"name": "slack", "enabled": True}
     assert client.post("/api/features/nope", json={"enabled": True}).status_code == 404

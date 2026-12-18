@@ -17,7 +17,7 @@ export class AgentPage {
   readonly results: Locator;
 
   constructor(private readonly page: Page) {
-    this.heading = page.getByRole('heading', { name: /AI QA Agent/i }).first();
+    this.heading = page.getByRole('heading', { name: /Generate test cases|AI QA Agent/i }).first();
     this.generateButton = page.getByTestId('generate-btn');
     this.agentButton = page.getByTestId('agent-btn');
     this.loadSampleButton = page.getByRole('button', { name: 'Load sample' });
@@ -53,6 +53,11 @@ export class AgentPage {
     await this.agentButton.click();
     await expect(this.agentPanel).toBeVisible();
     await expect(this.agentPanel).toContainText('QA agent trace');
+  }
+
+  async openSettings(): Promise<void> {
+    await this.page.getByRole('button', { name: /settings/i }).first().click();
+    await expect(this.featuresPanel).toBeVisible();
   }
 
   featureToggle(name: string): Locator {

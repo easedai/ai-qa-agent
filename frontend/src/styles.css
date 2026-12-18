@@ -1,82 +1,15 @@
 @import '@astryxdesign/core/reset.css';
 @import '@astryxdesign/core/astryx.css';
 
-/* Layout only — components, colours and typography come from Astryx. */
-.page {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.layout {
-  display: grid;
-  grid-template-columns: minmax(340px, 5fr) 7fr;
-  gap: 20px;
-  align-items: start;
-}
-
-@media (max-width: 900px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-.panel-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.filters {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  gap: 8px;
-}
-
-@media (max-width: 600px) {
-  .filters {
-    grid-template-columns: 1fr;
-  }
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
+/* Product shell: components/tokens from Astryx; only layout helpers here. */
+.page { margin: 0 auto; width: 100%; }
 pre.spec {
   overflow: auto;
   max-height: 320px;
   font-size: 12px;
   white-space: pre-wrap;
+  border-radius: var(--radius-md, 8px);
+  padding: var(--spacing-3, 12px);
+  background: var(--color-background-muted, transparent);
 }
-
-.features {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+:focus-visible { outline: 2px solid var(--color-accent, currentColor); outline-offset: 2px; }

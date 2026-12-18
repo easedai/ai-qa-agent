@@ -21,6 +21,7 @@ New decisions get the next number; superseded ADRs are marked, not deleted.
 | [0014](0014-test-management-export.md) | Test-management export and duplicate detection | Accepted |
 | [0015](0015-accessibility-visual-k6-skills.md) | Accessibility, visual regression and k6 performance skills | Accepted |
 | [0016](0016-production-hardening.md) | Production hardening: API-key auth, rate limiting, env-only toggles in deployed mode, audit log, metrics, security headers | Accepted |
+| [0017](0017-product-ui-redesign.md) | Product UI redesign: app shell, sidebar views, design tokens | Accepted |
 
 ## Template
 

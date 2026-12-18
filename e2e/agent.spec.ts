@@ -25,7 +25,7 @@ test.describe('AI QA Agent', () => {
   });
 
   test('feature toggles are listed with integration states @regression @ui', async ({ agentPage }) => {
-    await expect(agentPage.featuresPanel).toBeVisible();
+    await agentPage.openSettings();
     for (const feature of expectedFeatures) {
       await expect(agentPage.featureToggle(feature)).toBeVisible();
     }

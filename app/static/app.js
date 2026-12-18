@@ -463,16 +463,35 @@ async function loadFeatures() {
     ]);
     const configured = Object.fromEntries(
       integrationsData.integrations.map((item) => [item.name, item.configured]));
-    $("features").innerHTML = featuresData.features.map((feature) => `
-      <label data-testid="feature-${escapeHtml(feature.name)}">
-        <input type="checkbox" data-feature="${escapeHtml(feature.name)}"
-          ${feature.enabled ? "checked" : ""} />
-        ${escapeHtml(feature.title)}
-        <span class="state">${feature.enabled ? "on" : "off"}${
-          feature.name in configured
-            ? (configured[feature.name] ? " · configured" : " · not configured")
-            : ""}</span>
-      </label>`).join("");
+    const groups = featuresData.groups?.length
+      ? featuresData.groups
+      : [{ name: "all", title: "All features", description: "" }];
+    $("features").innerHTML = groups.map((group) => {
+      const items = featuresData.features.filter((feature) =>
+        group.name === "all" || feature.group === group.name);
+      if (!items.length) return "";
+      return `<section class="feature-group"
+          data-testid="feature-group-${escapeHtml(group.name)}">
+        <h3>${escapeHtml(group.title)}</h3>
+        ${group.description
+          ? `<p class="hint">${escapeHtml(group.description)}</p>` : ""}
+        ${items.map((feature) => `
+        <label data-testid="feature-${escapeHtml(feature.name)}">
+          <input type="checkbox" data-feature="${escapeHtml(feature.name)}"
+            ${feature.enabled ? "checked" : ""} />
+          <span class="feature-text">
+            <span>${escapeHtml(feature.title)}
+              <span class="state">${feature.enabled ? "on" : "off"}${
+                feature.name in configured
+                  ? (configured[feature.name]
+                    ? " · configured" : " · not configured")
+                  : ""}</span></span>
+            <span class="hint">${escapeHtml(feature.description)}
+              (<code>${escapeHtml(feature.env_var)}</code>)</span>
+          </span>
+        </label>`).join("")}
+      </section>`;
+    }).join("");
     document.querySelectorAll("[data-feature]").forEach((checkbox) => {
       checkbox.addEventListener("change", async () => {
         await apiFetch(`/api/features/${checkbox.dataset.feature}`, {
@@ -523,3 +542,15 @@ try {
     $("status").textContent = "Restored your last generated set.";
   }
 } catch { /* ignore corrupt local storage */ }
+
+
+// Product shell navigation: one view per task.
+document.querySelectorAll("[data-nav]").forEach((button) => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll("[data-nav]").forEach((item) =>
+      item.classList.toggle("active", item === button));
+    document.querySelectorAll("[data-view]").forEach((view) => {
+      view.hidden = view.dataset.view !== button.dataset.nav;
+    });
+  });
+});

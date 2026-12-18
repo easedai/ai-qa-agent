@@ -131,15 +131,30 @@ Validation is declarative (Pydantic) at the boundary.
 
 ## 8. UX design
 
-- Single page, two panels: input (left) and results (right); stacks on
-  mobile. Dark mode follows the OS.
-- Sample data one click away so first run succeeds in seconds.
-- Agent trace, coverage summary and risks are shown inline, not hidden
-  behind tabs — transparency is the product.
-- Feature toggles are visible in the UI with on/off and configured
-  state, so integrations are discoverable without reading docs.
-- Accessibility: labelled controls, `data-testid` hooks for Playwright,
-  keyboard-operable native inputs.
+- **App shell, one view per task** (ADR-0017): sidebar navigation —
+  Generate, QA Agent, OpenAPI, Analytics, History, Settings — with a
+  top bar carrying engine/provider status. No monolithic page.
+- Generate view: stat cards, requirement form (left) and results
+  (right) with coverage bars, filter toolbar and case cards; stacks
+  on mobile, sidebar collapses. Dark mode follows the OS/theme.
+- Sample data one click away so first run succeeds in seconds;
+  empty states carry a CTA, busy state shows progress.
+- Agent trace, coverage and risks are first-class views/sections —
+  transparency is the product.
+- Feature toggles and API key live in Settings with on/off and
+  configured state, discoverable without reading docs.
+- Feature toggles in Settings are logically grouped — **Core**,
+  **LLM providers**, **Integrations**, **Quality skills**,
+  **Platform & security** — each with a heading, one-line description,
+  and per-toggle description + `FEATURE_*` env var. Group metadata
+  lives in `app/features.py` (`FEATURE_GROUPS`, `Feature.group`) and
+  is exposed additively via `GET /api/features` (`groups`, per-feature
+  `group`); both frontends render from it.
+- Design tokens only (Astryx theme; CSS variables in the vanilla
+  fallback), typography hierarchy, 8pt spacing, semantic badges.
+- Accessibility: labelled controls, focus states, `data-testid`
+  hooks for Playwright, axe WCAG 2.1 AA spec green.
+  Screenshots: `docs/screenshots/`.
 
 ## 9. Quality strategy
 

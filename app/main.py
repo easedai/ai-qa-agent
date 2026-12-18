@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from . import analytics, hardening, storage
 from .agent import QAAgent, list_skills
 from .duplicates import DEFAULT_THRESHOLD, find_duplicates
-from .features import deployed_mode, feature_status, is_enabled, set_runtime_override
+from .features import FEATURE_GROUPS, deployed_mode, feature_status, is_enabled, set_runtime_override
 from .generator import TEST_TYPES, generate
 from .integrations import INTEGRATION_CLIENTS, IntegrationNotConfigured
 from .llm import provider_status, selected_provider_name
@@ -289,7 +289,7 @@ class FigmaFileRequest(BaseModel):
 @app.get("/api/features")
 def features() -> dict:
     """All feature toggles with their current state."""
-    return {"features": feature_status(),
+    return {"features": feature_status(), "groups": FEATURE_GROUPS,
             "environment": hardening.environment_name(),
             "deployed": deployed_mode(), "locked": deployed_mode()}
 

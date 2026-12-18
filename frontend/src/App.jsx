@@ -13,6 +13,12 @@ import {Text} from '@astryxdesign/core/Text';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {VStack} from '@astryxdesign/core/VStack';
+import {AppShell} from '@astryxdesign/core/AppShell';
+import {SideNav, SideNavHeading, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
+import {TopNav, TopNavHeading} from '@astryxdesign/core/TopNav';
+import {ProgressBar} from '@astryxdesign/core/ProgressBar';
+import {EmptyState} from '@astryxdesign/core/EmptyState';
+import {Divider} from '@astryxdesign/core/Divider';
 
 const ALL_TYPES = [
   'functional', 'negative', 'boundary', 'ui',
@@ -70,6 +76,7 @@ export default function App() {
   });
   const [agent, setAgent] = useState(null);
   const [features, setFeatures] = useState([]);
+  const [featureGroups, setFeatureGroups] = useState([]);
   const [configured, setConfigured] = useState({});
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState(null);
@@ -84,6 +91,7 @@ export default function App() {
   const [analyticsReport, setAnalyticsReport] = useState('');
   const [analyticsLabel, setAnalyticsLabel] = useState('');
   const [analytics, setAnalytics] = useState(null);
+  const [view, setView] = useState('generate');
 
   async function loadFeatures() {
     try {
@@ -92,6 +100,7 @@ export default function App() {
         (await apiFetch('/api/integrations')).json(),
       ]);
       setFeatures(featuresData.features);
+      setFeatureGroups(featuresData.groups || []);
       setConfigured(Object.fromEntries(
         integrationsData.integrations.map((item) => [item.name, item.configured])));
     } catch {
@@ -112,6 +121,7 @@ export default function App() {
       apiFetch('/api/integrations').then((response) => response.json()),
     ]).then(([featuresData, integrationsData]) => {
       setFeatures(featuresData.features);
+      setFeatureGroups(featuresData.groups || []);
       setConfigured(Object.fromEntries(
         integrationsData.integrations.map((item) => [item.name, item.configured])));
     }).catch(() => setFeatures([]));
@@ -175,6 +185,7 @@ export default function App() {
         run_id: run.id, project_id: run.project_id,
       });
       setStatus(`Loaded saved run #${run.id} (${run.test_cases.length} cases).`);
+      setView('generate');
     } catch (error) {
       setStatus(`Could not load run: ${error.message}`);
     }
@@ -247,6 +258,7 @@ export default function App() {
       });
       loadHistory();
       setAgent(result);
+      setView('agent');
       setStatus(`Agent finished ${result.trace.length} steps and generated ${result.test_cases.length} test cases.`);
     } catch (error) {
       setStatus(`Agent run failed: ${error.message}`);
@@ -404,257 +416,268 @@ export default function App() {
   const playwright = agent?.skill_results?.find(
     (result) => result.skill === 'playwright_generation');
 
-  return (
-    <VStack gap={5} padding={6} maxWidth={1400} className="page">
-      <HStack hAlign="between" vAlign="start" wrap="wrap" gap={4}>
-        <VStack gap={1}>
-          <Heading level={1}>AI QA Agent</Heading>
-          <Text color="secondary">
-            Turn a requirement into reviewed test cases, coverage analysis and
-            Playwright automation.
-          </Text>
-        </VStack>
-        <Badge label={engine} />
+  const approved = current.test_cases.filter((tc) => tc.status === 'approved').length;
+  const risks = current.risks_and_gaps?.length || 0;
+  const coveragePct = current.coverage?.total
+    ? Math.round((approved / Math.max(current.coverage.total, 1)) * 100) : 0;
+
+  const navItems = [
+    ['generate', 'Generate', 'check'],
+    ['agent', 'QA Agent', 'success'],
+    ['openapi', 'OpenAPI', 'upload'],
+    ['analytics', 'Analytics', 'clock'],
+    ['history', 'History', 'calendar'],
+    ['settings', 'Settings', 'wrench'],
+  ];
+  const viewTitles = {
+    generate: ['Generate test cases', 'Requirement in, reviewed cases out.'],
+    agent: ['QA Agent', 'Skill pipeline, trace and generated automation.'],
+    openapi: ['OpenAPI', 'API contract cases and a Playwright API suite from a spec.'],
+    analytics: ['Analytics', 'Flakiness, failure clusters and quarantine candidates.'],
+    history: ['History', 'Saved runs — reload any set of cases.'],
+    settings: ['Settings', 'Feature toggles, integrations and access.'],
+  };
+
+  const statCards = (
+    <Grid columns={{minWidth: 150, max: 4}} gap={3}>
+      {[
+        ['Test cases', String(current.test_cases.length)],
+        ['Approved', `${approved} (${coveragePct}%)`],
+        ['High priority', String(current.test_cases.filter(
+          (tc) => tc.priority === 'High').length)],
+        ['Risks & gaps', String(risks)],
+      ].map(([label, value]) => (
+        <Card key={label}><VStack gap={1} padding={4}>
+          <Text color="secondary">{label}</Text>
+          <Heading level={3}>{value}</Heading>
+        </VStack></Card>
+      ))}
+    </Grid>
+  );
+
+  const resultsSection = (
+    <VStack gap={4}>
+      <HStack hAlign="between" vAlign="center" wrap="wrap" gap={3}>
+        <Heading level={2}>Test cases</Heading>
+        <HStack gap={2} wrap="wrap">
+          <Button label="Export CSV" variant="secondary" size="sm"
+            onClick={() => exportCases('csv')} />
+          <Button label="Export Markdown" variant="secondary" size="sm"
+            onClick={() => exportCases('markdown')} />
+          <Button label="Export JSON" variant="secondary" size="sm"
+            onClick={() => exportCases('json')} />
+          <Button label="Push to TestRail" variant="secondary" size="sm"
+            onClick={() => pushCases('testrail')} />
+          <Button label="Push to Zephyr" variant="secondary" size="sm"
+            onClick={() => pushCases('zephyr')} />
+          <Button label="Push to Xray" variant="secondary" size="sm"
+            onClick={() => pushCases('xray')} />
+          <Button label="Check duplicates" variant="secondary" size="sm"
+            onClick={checkDuplicates} />
+        </HStack>
       </HStack>
 
-      <Grid columns={{minWidth: 340, max: 2}} gap={5} align="start">
-        <Card>
-          <VStack gap={4} padding={5}>
-            <Heading level={2}>Requirement</Heading>
-            <TextInput label="Feature name" value={feature} onChange={setFeature}
-              placeholder="e.g. User login" />
-            <TextArea label="User story / requirement" value={requirement}
-              onChange={setRequirement} rows={6}
-              placeholder="As a registered user, I want to log in with my email and password so that I can access my account." />
-            <TextArea label="Acceptance criteria (one per line)" value={criteria}
-              onChange={setCriteria} rows={5}
-              placeholder={'- Valid credentials log the user in\n- Invalid password shows an error\n- Account locks after 5 failed attempts'} />
-
-            <VStack gap={2}>
-              <Text weight="semibold">Test types</Text>
-              <HStack gap={4} wrap="wrap">
-                {ALL_TYPES.map((type) => (
-                  <CheckboxInput key={type} label={type}
-                    value={types.includes(type)}
-                    onChange={(checked) => setTypes(checked
-                      ? [...types, type]
-                      : types.filter((item) => item !== type))} />
+      {current.test_cases.length > 0 && current.coverage ? (
+        <span data-testid="summary"><Card>
+          <VStack gap={3} padding={4}>
+            <Text>
+              <strong>{current.coverage.total} test cases</strong> for {current.feature}
+            </Text>
+            {Object.entries(current.coverage.by_type).map(([type, count]) => (
+              <ProgressBar key={type} label={`${type}: ${count}`}
+                value={count} max={current.coverage.total} hasValueLabel />
+            ))}
+            <Text color="secondary">
+              By priority: {Object.entries(current.coverage.by_priority)
+                .map(([priority, count]) => `${priority}: ${count}`).join(' · ')}
+            </Text>
+            {risks > 0 && (
+              <VStack gap={1}>
+                <Text weight="semibold">Risks &amp; gaps to clarify:</Text>
+                {current.risks_and_gaps.map((gap) => (
+                  <Text key={gap} color="secondary">• {gap}</Text>
                 ))}
-              </HStack>
-            </VStack>
-
-            <Slider label={`Maximum test cases: ${maxCases}`} value={maxCases}
-              onChange={setMaxCases} min={5} max={50} step={5} />
-
-            <HStack gap={2} wrap="wrap">
-              <span data-testid="generate-btn">
-                <Button label="Generate test cases" variant="primary"
-                  isLoading={busy} onClick={generate} />
-              </span>
-              <span data-testid="agent-btn">
-                <Button label="Run QA agent" variant="secondary"
-                  isLoading={busy} onClick={runAgent} />
-              </span>
-              <Button label="Load sample" variant="ghost" onClick={() => {
-                setFeature(SAMPLE.feature);
-                setRequirement(SAMPLE.requirement);
-                setCriteria(SAMPLE.criteria);
-                setStatus('Sample loaded — now generate.');
-              }} />
-            </HStack>
-            <Text color="secondary">
-              The QA agent plans and runs skills — requirement analysis,
-              boundary values, coverage review, Playwright generation and more.
-            </Text>
-            {status && <Text role="status">{status}</Text>}
-
-
-            <VStack gap={3} data-testid="openapi-panel">
-              <Heading level={3}>OpenAPI input</Heading>
-              <span data-testid="openapi-spec">
-                <TextArea label="OpenAPI 3.x spec (JSON)" value={openapiSpec}
-                  onChange={setOpenapiSpec} rows={6}
-                  placeholder='{"openapi": "3.0.3", "info": {"title": "Users API", "version": "1.0.0"}, "paths": {…}}' />
-              </span>
-              <HStack>
-                <span data-testid="openapi-btn">
-                  <Button label="Generate API tests from OpenAPI" variant="secondary"
-                    isLoading={busy} onClick={generateFromOpenAPI} />
-                </span>
-              </HStack>
-              <Text color="secondary">
-                Generates API contract cases + a Playwright API suite
-                (FEATURE_OPENAPI). JSON only — convert YAML first
-                (e.g. fetch /openapi.json).
-              </Text>
-            </VStack>
-
-            <span data-testid="api-key">
-              <TextInput label="API key (only if auth is on)" type="password"
-                value={apiKey} autoComplete="off" placeholder="X-API-Key"
-                onChange={(value) => {
-                  setApiKey(value);
-                  if (value) sessionStorage.setItem('qaAgentApiKey', value);
-                  else sessionStorage.removeItem('qaAgentApiKey');
-                }} />
-            </span>
-            <TextInput label="Reviewer name (for approve/reject)" value={reviewer}
-              onChange={setReviewer} placeholder="e.g. Md" />
-
-            <VStack gap={3} data-testid="analytics-panel">
-              <Heading level={3}>Flaky-test analytics</Heading>
-              <span data-testid="analytics-report">
-                <TextArea label="Playwright JSON report" value={analyticsReport}
-                  onChange={setAnalyticsReport} rows={5}
-                  placeholder='{"suites": […]}  (npx playwright test --reporter=json)' />
-              </span>
-              <TextInput label="Run label" value={analyticsLabel}
-                onChange={setAnalyticsLabel} placeholder="e.g. ci-123" />
-              <HStack gap={2} wrap="wrap">
-                <span data-testid="analytics-btn">
-                  <Button label="Ingest report" variant="secondary"
-                    isLoading={busy} onClick={ingestAnalytics} />
-                </span>
-                <Button label="Refresh analytics" variant="ghost"
-                  onClick={loadAnalytics} />
-              </HStack>
-              {analytics === null && <Text color="secondary">Loading…</Text>}
-              {analytics === false && (
-                <Text color="secondary">Analytics is off (FEATURE_ANALYTICS).</Text>
-              )}
-              {analytics && analytics.summary.total_results === 0 && (
-                <Text color="secondary">
-                  No Playwright results ingested yet — paste a JSON report above.
-                </Text>
-              )}
-              {analytics && analytics.summary.total_results > 0 && (
-                <VStack gap={2}>
-                  <Text>
-                    {analytics.summary.total_results} result(s) · pass rate{' '}
-                    {analytics.summary.pass_rate ?? 'n/a'}% ·{' '}
-                    {analytics.summary.flaky} flaky · {analytics.summary.failed}{' '}
-                    failed · {analytics.summary.quarantine_candidates}{' '}
-                    quarantine candidate(s)
-                  </Text>
-                  {analytics.flaky.length === 0 && (
-                    <Text color="secondary">No flaky tests detected.</Text>
-                  )}
-                  {analytics.flaky.map((item) => (
-                    <HStack key={item.test_id} gap={2} wrap="wrap">
-                      <Badge label={`${item.flakiness_score}/100`} />
-                      <Text>{item.title} ({item.flaky}/{item.runs} flaky)</Text>
-                      <Badge label={item.quarantine_recommended
-                        ? 'Quarantine' : 'Monitor'} />
-                    </HStack>
-                  ))}
-                </VStack>
-              )}
-              <Text color="secondary">
-                Flakiness scores, quarantine candidates and failure clusters
-                (FEATURE_ANALYTICS).
-              </Text>
-            </VStack>
-
-            <VStack gap={3} data-testid="history-panel">
-              <Heading level={3}>Saved run history</Heading>
-              {history === null && <Text color="secondary">Loading…</Text>}
-              {history === false && (
-                <Text color="secondary">Persistence is off (FEATURE_PERSISTENCE).</Text>
-              )}
-              {Array.isArray(history) && history.length === 0 && (
-                <Text color="secondary">
-                  No saved runs yet — generate test cases to create one.
-                </Text>
-              )}
-              {Array.isArray(history) && history.map((run) => (
-                <Button key={run.id} variant="ghost" size="sm"
-                  label={`#${run.id} ${run.feature} · ${run.kind} · ${run.case_count} cases · ${run.created_at}`}
-                  onClick={() => loadRun(run.id)} />
-              ))}
-              <Text color="secondary">
-                Runs auto-save to SQLite when persistence is on. Click a run
-                to reload its cases.
-              </Text>
-            </VStack>
-
-            <VStack gap={3} data-testid="features-panel">
-              <Heading level={3}>Feature toggles &amp; integrations</Heading>
-              {features.length === 0 && <Text color="secondary">Loading…</Text>}
-              {features.map((item) => (
-                <span key={item.name} data-testid={`feature-${item.name}`}>
-                  <Switch
-                    label={`${item.title} — ${item.enabled ? 'on' : 'off'}${
-                      item.name in configured
-                        ? (configured[item.name] ? ' · configured' : ' · not configured')
-                        : ''}`}
-                    value={item.enabled}
-                    onChange={(checked) => toggleFeature(item.name, checked)} />
-                </span>
-              ))}
-              <Text color="secondary">
-                External integrations are off by default. Toggling here applies
-                at runtime; use FEATURE_* environment variables to persist.
-                Credentials are configured separately — see docs/INTEGRATIONS.md.
-              </Text>
-            </VStack>
-          </VStack>
-        </Card>
-
-        <VStack gap={4}>
-          <HStack hAlign="between" vAlign="center" wrap="wrap" gap={3}>
-            <Heading level={2}>Test cases</Heading>
-            <HStack gap={2} wrap="wrap">
-              <Button label="Export CSV" variant="secondary" size="sm"
-                onClick={() => exportCases('csv')} />
-              <Button label="Export Markdown" variant="secondary" size="sm"
-                onClick={() => exportCases('markdown')} />
-              <Button label="Export JSON" variant="secondary" size="sm"
-                onClick={() => exportCases('json')} />
-              <Button label="Push to TestRail" variant="secondary" size="sm"
-                onClick={() => pushCases('testrail')} />
-              <Button label="Push to Zephyr" variant="secondary" size="sm"
-                onClick={() => pushCases('zephyr')} />
-              <Button label="Push to Xray" variant="secondary" size="sm"
-                onClick={() => pushCases('xray')} />
-              <Button label="Check duplicates" variant="secondary" size="sm"
-                onClick={checkDuplicates} />
-            </HStack>
-          </HStack>
-
-          {current.test_cases.length > 0 && current.coverage ? (
-            <span data-testid="summary"><Card>
-              <VStack gap={2} padding={4}>
-                <Text>
-                  <strong>{current.coverage.total} test cases</strong> for {current.feature}
-                </Text>
-                <Text color="secondary">
-                  By type: {Object.entries(current.coverage.by_type)
-                    .map(([type, count]) => `${type}: ${count}`).join(' · ')}
-                </Text>
-                <Text color="secondary">
-                  By priority: {Object.entries(current.coverage.by_priority)
-                    .map(([priority, count]) => `${priority}: ${count}`).join(' · ')}
-                </Text>
-                {current.risks_and_gaps?.length > 0 && (
-                  <VStack gap={1}>
-                    <Text weight="semibold">Risks &amp; gaps to clarify:</Text>
-                    {current.risks_and_gaps.map((gap) => (
-                      <Text key={gap} color="secondary">• {gap}</Text>
-                    ))}
-                  </VStack>
-                )}
               </VStack>
-            </Card></span>
-          ) : (
-            <Text color="secondary">
-              Generate test cases to see coverage, risks and gaps here.
-            </Text>
-          )}
+            )}
+          </VStack>
+        </Card></span>
+      ) : (
+        <EmptyState title="No test cases yet"
+          description="Describe a requirement and generate your first reviewed set."
+          actions={<Button label="Try the sample" variant="secondary" onClick={() => {
+            setFeature(SAMPLE.feature);
+            setRequirement(SAMPLE.requirement);
+            setCriteria(SAMPLE.criteria);
+            setView('generate');
+            setStatus('Sample loaded — now generate.');
+          }} />} />
+      )}
 
-          {agent && (
-            <Card>
-              <VStack gap={3} padding={4} data-testid="agent-panel">
-                <Heading level={3}>QA agent trace</Heading>
+      <Grid columns={{minWidth: 160, max: 3}} gap={2}>
+        <TextInput label="Search test cases" isLabelHidden value={search}
+          onChange={setSearch} placeholder="Search test cases…" type="search" />
+        <Selector label="Filter by type" isLabelHidden value={typeFilter}
+          onChange={setTypeFilter} hasClear placeholder="All types"
+          options={ALL_TYPES.map((type) => ({value: type, label: type}))} />
+        <Selector label="Filter by priority" isLabelHidden value={priorityFilter}
+          onChange={setPriorityFilter} hasClear placeholder="All priorities"
+          options={['High', 'Medium', 'Low'].map((priority) => ({
+            value: priority, label: priority,
+          }))} />
+      </Grid>
+
+      {visibleCases.length === 0 && current.test_cases.length > 0 && (
+        <Text color="secondary">No test cases match the current filters.</Text>
+      )}
+      <span data-testid="results" style={{display: 'contents'}}>
+        {visibleCases.map((tc) => (
+          <Card key={tc.id}>
+            <VStack gap={2} padding={4}>
+              <HStack hAlign="between" vAlign="start" gap={3}>
+                <Heading level={3}>{tc.id} — {tc.title}</Heading>
+                <Button label="Remove" variant="ghost" size="sm" onClick={() =>
+                  setCurrent({
+                    ...current,
+                    test_cases: current.test_cases.filter((item) => item.id !== tc.id),
+                    coverage: current.coverage
+                      ? {...current.coverage, total: current.test_cases.length - 1}
+                      : current.coverage,
+                  })} />
+              </HStack>
+              <HStack gap={2} wrap="wrap">
+                <Badge label={tc.type} />
+                <Badge label={`${tc.priority} priority`} />
+                {(tc.tags || []).map((tag) => <Badge key={tag} label={tag} />)}
+                {tc.status && (
+                  <Badge label={`${tc.status}${tc.reviewer ? ` by ${tc.reviewer}` : ''} · v${tc.version || 1}`} />
+                )}
+              </HStack>
+              <Text><strong>Preconditions:</strong> {tc.preconditions}</Text>
+              <VStack gap={1}>
+                <Text weight="semibold">Steps:</Text>
+                {(tc.steps || []).map((step, index) => (
+                  <Text key={index} color="secondary">{index + 1}. {step}</Text>
+                ))}
+              </VStack>
+              <Text><strong>Test data:</strong> {tc.test_data}</Text>
+              <Text><strong>Expected result:</strong> {tc.expected_result}</Text>
+              {current.run_id && tc.db_id && (
+                <HStack gap={2}>
+                  <Button label="Approve" variant="secondary" size="sm"
+                    onClick={() => reviewCase(tc, 'approved')} />
+                  <Button label="Reject" variant="ghost" size="sm"
+                    onClick={() => reviewCase(tc, 'rejected')} />
+                </HStack>
+              )}
+            </VStack>
+          </Card>
+        ))}
+      </span>
+    </VStack>
+  );
+
+  const requirementForm = (
+    <Card><VStack gap={4} padding={5}>
+      <Heading level={2}>Requirement</Heading>
+      <TextInput label="Feature name" value={feature} onChange={setFeature}
+        placeholder="e.g. User login" />
+      <TextArea label="User story / requirement" value={requirement}
+        onChange={setRequirement} rows={6}
+        placeholder="As a registered user, I want to log in with my email and password so that I can access my account." />
+      <TextArea label="Acceptance criteria (one per line)" value={criteria}
+        onChange={setCriteria} rows={5}
+        placeholder={'- Valid credentials log the user in\n- Invalid password shows an error\n- Account locks after 5 failed attempts'} />
+      <VStack gap={2}>
+        <Text weight="semibold">Test types</Text>
+        <HStack gap={4} wrap="wrap">
+          {ALL_TYPES.map((type) => (
+            <CheckboxInput key={type} label={type}
+              value={types.includes(type)}
+              onChange={(checked) => setTypes(checked
+                ? [...types, type]
+                : types.filter((item) => item !== type))} />
+          ))}
+        </HStack>
+      </VStack>
+      <Slider label={`Maximum test cases: ${maxCases}`} value={maxCases}
+        onChange={setMaxCases} min={5} max={50} step={5} />
+      <Divider />
+      <HStack gap={2} wrap="wrap">
+        <span data-testid="generate-btn">
+          <Button label="Generate test cases" variant="primary"
+            isLoading={busy} onClick={generate} />
+        </span>
+        <span data-testid="agent-btn">
+          <Button label="Run QA agent" variant="secondary"
+            isLoading={busy} onClick={runAgent} />
+        </span>
+        <Button label="Load sample" variant="ghost" onClick={() => {
+          setFeature(SAMPLE.feature);
+          setRequirement(SAMPLE.requirement);
+          setCriteria(SAMPLE.criteria);
+          setStatus('Sample loaded — now generate.');
+        }} />
+      </HStack>
+      <Text color="secondary">
+        The QA agent plans and runs 22 skills — requirement analysis,
+        boundary values, coverage review, Playwright generation and more.
+      </Text>
+      <TextInput label="Reviewer name (for approve/reject)" value={reviewer}
+        onChange={setReviewer} placeholder="e.g. Md" />
+    </VStack></Card>
+  );
+
+  return (
+    <AppShell
+      variant="elevated"
+      contentPadding={5}
+      topNav={(
+        <TopNav
+          heading={<TopNavHeading heading="Workspace" />}
+          endContent={<Badge label={engine} />} />
+      )}
+      sideNav={(
+        <SideNav
+          collapsible
+          header={<SideNavHeading heading="AI QA Agent"
+            subheading="Test design, automated" />}>
+          <SideNavSection title="Workspace">
+            {navItems.map(([id, label, icon]) => (
+              <SideNavItem key={id} label={label} icon={icon}
+                isSelected={view === id} onClick={() => setView(id)} />
+            ))}
+          </SideNavSection>
+        </SideNav>
+      )}>
+      <VStack gap={5} maxWidth={1200} className="page">
+        <VStack gap={1}>
+          <Heading level={1}>{viewTitles[view][0]}</Heading>
+          <Text color="secondary">{viewTitles[view][1]}</Text>
+        </VStack>
+        {status && <Text role="status">{status}</Text>}
+        {busy && <ProgressBar label="Working" isIndeterminate isLabelHidden />}
+
+        {view === 'generate' && (
+          <VStack gap={5}>
+            {statCards}
+            <Grid columns={{minWidth: 340, max: 2}} gap={5} align="start">
+              {requirementForm}
+              {resultsSection}
+            </Grid>
+          </VStack>
+        )}
+
+        {view === 'agent' && (
+          <VStack gap={5}>
+            {!agent && (
+              <EmptyState title="No agent run yet"
+                description="Run the QA agent from the Generate view to see its plan, trace and artefacts here."
+                actions={<Button label="Go to Generate" variant="primary"
+                  onClick={() => setView('generate')} />} />
+            )}
+            {agent && (
+              <Card><VStack gap={3} padding={5} data-testid="agent-panel">
+                <Heading level={2}>QA agent trace</Heading>
                 <Text>
                   <strong>Plan:</strong>{' '}
                   {agent.plan.map((skill) => skill.replaceAll('_', ' ')).join(' → ')}
@@ -689,15 +712,36 @@ export default function App() {
                     </HStack>
                   </VStack>
                 )}
-              </VStack>
-            </Card>
-          )}
+              </VStack></Card>
+            )}
+            {agent && resultsSection}
+          </VStack>
+        )}
 
-
-          {openapiResult && (
-            <Card>
-              <VStack gap={3} padding={4} data-testid="openapi-result">
-                <Heading level={3}>Playwright API suite</Heading>
+        {view === 'openapi' && (
+          <VStack gap={5}>
+            <Card><VStack gap={4} padding={5} data-testid="openapi-panel">
+              <Heading level={2}>OpenAPI input</Heading>
+              <span data-testid="openapi-spec">
+                <TextArea label="OpenAPI 3.x spec (JSON)" value={openapiSpec}
+                  onChange={setOpenapiSpec} rows={10}
+                  placeholder='{"openapi": "3.0.3", "info": {"title": "Users API", "version": "1.0.0"}, "paths": {…}}' />
+              </span>
+              <HStack>
+                <span data-testid="openapi-btn">
+                  <Button label="Generate API tests from OpenAPI" variant="primary"
+                    isLoading={busy} onClick={generateFromOpenAPI} />
+                </span>
+              </HStack>
+              <Text color="secondary">
+                Generates API contract cases + a Playwright API suite
+                (FEATURE_OPENAPI). JSON only — convert YAML first
+                (e.g. fetch /openapi.json).
+              </Text>
+            </VStack></Card>
+            {openapiResult && (
+              <Card><VStack gap={3} padding={5} data-testid="openapi-result">
+                <Heading level={2}>Playwright API suite</Heading>
                 <Text>
                   <strong>{openapiResult.operations.length} operation(s)</strong>
                   {' · '}{openapiResult.playwright.filename}
@@ -710,76 +754,166 @@ export default function App() {
                       openapiResult.playwright.filename.split('/').pop(),
                       openapiResult.playwright.code, 'text/typescript')} />
                 </HStack>
-              </VStack>
-            </Card>
-          )}
+              </VStack></Card>
+            )}
+            {openapiResult && resultsSection}
+          </VStack>
+        )}
 
-          <Grid columns={{minWidth: 160, max: 3}} gap={2}>
-            <TextInput label="Search test cases" isLabelHidden value={search}
-              onChange={setSearch} placeholder="Search test cases…" type="search" />
-            <Selector label="Filter by type" isLabelHidden value={typeFilter}
-              onChange={setTypeFilter} hasClear placeholder="All types"
-              options={ALL_TYPES.map((type) => ({value: type, label: type}))} />
-            <Selector label="Filter by priority" isLabelHidden value={priorityFilter}
-              onChange={setPriorityFilter} hasClear placeholder="All priorities"
-              options={['High', 'Medium', 'Low'].map((priority) => ({
-                value: priority, label: priority,
-              }))} />
-          </Grid>
-
-          {visibleCases.length === 0 && current.test_cases.length > 0 && (
-            <Text color="secondary">No test cases match the current filters.</Text>
-          )}
-          <span data-testid="results" style={{display: 'contents'}}>
-          {visibleCases.map((tc) => (
-            <Card key={tc.id}>
-              <VStack gap={2} padding={4}>
-                <HStack hAlign="between" vAlign="start" gap={3}>
-                  <Heading level={3}>{tc.id} — {tc.title}</Heading>
-                  <Button label="Remove" variant="ghost" size="sm" onClick={() =>
-                    setCurrent({
-                      ...current,
-                      test_cases: current.test_cases.filter((item) => item.id !== tc.id),
-                      coverage: current.coverage
-                        ? {...current.coverage, total: current.test_cases.length - 1}
-                        : current.coverage,
-                    })} />
-                </HStack>
-                <HStack gap={2} wrap="wrap">
-                  <Badge label={tc.type} />
-                  <Badge label={`${tc.priority} priority`} />
-                  {(tc.tags || []).map((tag) => <Badge key={tag} label={tag} />)}
-                  {tc.status && (
-                    <Badge label={`${tc.status}${tc.reviewer ? ` by ${tc.reviewer}` : ''} · v${tc.version || 1}`} />
-                  )}
-                </HStack>
-                <Text><strong>Preconditions:</strong> {tc.preconditions}</Text>
-                <VStack gap={1}>
-                  <Text weight="semibold">Steps:</Text>
-                  {(tc.steps || []).map((step, index) => (
-                    <Text key={index} color="secondary">{index + 1}. {step}</Text>
+        {view === 'analytics' && (
+          <Card><VStack gap={4} padding={5} data-testid="analytics-panel">
+            <Heading level={2}>Flaky-test analytics</Heading>
+            <span data-testid="analytics-report">
+              <TextArea label="Playwright JSON report" value={analyticsReport}
+                onChange={setAnalyticsReport} rows={6}
+                placeholder='{"suites": […]}  (npx playwright test --reporter=json)' />
+            </span>
+            <TextInput label="Run label" value={analyticsLabel}
+              onChange={setAnalyticsLabel} placeholder="e.g. ci-123" />
+            <HStack gap={2} wrap="wrap">
+              <span data-testid="analytics-btn">
+                <Button label="Ingest report" variant="primary"
+                  isLoading={busy} onClick={ingestAnalytics} />
+              </span>
+              <Button label="Refresh analytics" variant="ghost"
+                onClick={loadAnalytics} />
+            </HStack>
+            {analytics === null && <Text color="secondary">Loading…</Text>}
+            {analytics === false && (
+              <Text color="secondary">Analytics is off (FEATURE_ANALYTICS).</Text>
+            )}
+            {analytics && analytics.summary.total_results === 0 && (
+              <EmptyState title="No results ingested yet"
+                description="Paste a Playwright JSON report above to see flakiness scores." />
+            )}
+            {analytics && analytics.summary.total_results > 0 && (
+              <VStack gap={3}>
+                <Grid columns={{minWidth: 150, max: 4}} gap={3}>
+                  {[
+                    ['Results', String(analytics.summary.total_results)],
+                    ['Pass rate', `${analytics.summary.pass_rate ?? 'n/a'}%`],
+                    ['Flaky', String(analytics.summary.flaky)],
+                    ['Quarantine', String(analytics.summary.quarantine_candidates)],
+                  ].map(([label, value]) => (
+                    <Card key={label}><VStack gap={1} padding={4}>
+                      <Text color="secondary">{label}</Text>
+                      <Heading level={3}>{value}</Heading>
+                    </VStack></Card>
                   ))}
-                </VStack>
-                <Text><strong>Test data:</strong> {tc.test_data}</Text>
-                <Text><strong>Expected result:</strong> {tc.expected_result}</Text>
-                {current.run_id && tc.db_id && (
-                  <HStack gap={2}>
-                    <Button label="Approve" variant="secondary" size="sm"
-                      onClick={() => reviewCase(tc, 'approved')} />
-                    <Button label="Reject" variant="ghost" size="sm"
-                      onClick={() => reviewCase(tc, 'rejected')} />
-                  </HStack>
+                </Grid>
+                {analytics.flaky.length === 0 && (
+                  <Text color="secondary">No flaky tests detected.</Text>
                 )}
+                {analytics.flaky.map((item) => (
+                  <VStack key={item.test_id} gap={1}>
+                    <HStack gap={2} wrap="wrap">
+                      <Text>{item.title} ({item.flaky}/{item.runs} flaky)</Text>
+                      <Badge label={item.quarantine_recommended
+                        ? 'Quarantine' : 'Monitor'} />
+                    </HStack>
+                    <ProgressBar label={`Flakiness ${item.title}`}
+                      value={item.flakiness_score} hasValueLabel
+                      variant={item.quarantine_recommended ? 'error' : 'warning'} />
+                  </VStack>
+                ))}
               </VStack>
-            </Card>
-          ))}
-          </span>
-        </VStack>
-      </Grid>
+            )}
+          </VStack></Card>
+        )}
 
-      <Text color="secondary">
-        Built for QA engineers: review every generated case before adding it to your suite.
-      </Text>
-    </VStack>
+        {view === 'history' && (
+          <Card><VStack gap={3} padding={5} data-testid="history-panel">
+            <Heading level={2}>Saved run history</Heading>
+            {history === null && <Text color="secondary">Loading…</Text>}
+            {history === false && (
+              <Text color="secondary">Persistence is off (FEATURE_PERSISTENCE).</Text>
+            )}
+            {Array.isArray(history) && history.length === 0 && (
+              <EmptyState title="No saved runs yet"
+                description="Generate test cases and the run will appear here."
+                actions={<Button label="Go to Generate" variant="primary"
+                  onClick={() => setView('generate')} />} />
+            )}
+            {Array.isArray(history) && history.map((run) => (
+              <Button key={run.id} variant="ghost" size="sm"
+                label={`#${run.id} ${run.feature} · ${run.kind} · ${run.case_count} cases · ${run.created_at}`}
+                onClick={() => loadRun(run.id)} />
+            ))}
+            <Text color="secondary">
+              Runs auto-save to SQLite when persistence is on. Click a run
+              to reload its cases.
+            </Text>
+          </VStack></Card>
+        )}
+
+        {view === 'settings' && (
+          <VStack gap={5}>
+            <Card><VStack gap={4} padding={5}>
+              <Heading level={2}>Access</Heading>
+              <span data-testid="api-key">
+                <TextInput label="API key (only if auth is on)" type="password"
+                  value={apiKey} autoComplete="off" placeholder="X-API-Key"
+                  onChange={(value) => {
+                    setApiKey(value);
+                    if (value) sessionStorage.setItem('qaAgentApiKey', value);
+                    else sessionStorage.removeItem('qaAgentApiKey');
+                  }} />
+              </span>
+              <Text color="secondary">
+                Stored in session storage only and sent as X-API-Key.
+              </Text>
+            </VStack></Card>
+            <VStack gap={5} data-testid="features-panel">
+              <VStack gap={1}>
+                <Heading level={2}>Feature toggles</Heading>
+                <Text color="secondary">
+                  Grouped by purpose. Toggling here applies at runtime; use
+                  FEATURE_* environment variables to persist. External
+                  integrations are off by default and need credentials
+                  configured separately — see docs/INTEGRATIONS.md.
+                </Text>
+              </VStack>
+              {features.length === 0 && <Text color="secondary">Loading…</Text>}
+              {(featureGroups.length ? featureGroups
+                : [{name: 'all', title: 'All features', description: ''}]
+              ).map((group) => {
+                const items = features.filter((item) =>
+                  group.name === 'all' || item.group === group.name);
+                if (!items.length) return null;
+                return (
+                  <Card key={group.name}><VStack gap={3} padding={5}
+                    data-testid={`feature-group-${group.name}`}>
+                    <VStack gap={1}>
+                      <Heading level={3}>{group.title}</Heading>
+                      {group.description && (
+                        <Text color="secondary">{group.description}</Text>)}
+                    </VStack>
+                    {items.map((item) => (
+                      <span key={item.name} data-testid={`feature-${item.name}`}>
+                        <Switch
+                          label={`${item.title} — ${item.enabled ? 'on' : 'off'}${
+                            item.name in configured
+                              ? (configured[item.name]
+                                ? ' · configured' : ' · not configured')
+                              : ''}`}
+                          description={`${item.description} (${item.env_var})`}
+                          value={item.enabled}
+                          onChange={(checked) =>
+                            toggleFeature(item.name, checked)} />
+                      </span>
+                    ))}
+                  </VStack></Card>
+                );
+              })}
+            </VStack>
+          </VStack>
+        )}
+
+        <Divider />
+        <Text color="secondary">
+          Built for QA engineers: review every generated case before adding it to your suite.
+        </Text>
+      </VStack>
+    </AppShell>
   );
 }

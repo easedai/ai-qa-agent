@@ -26,6 +26,7 @@ class Feature:
     title: str
     description: str
     default: bool
+    group: str = "core"
 
     @property
     def env_var(self) -> str:
@@ -36,70 +37,89 @@ FEATURES: dict[str, Feature] = {
     feature.name: feature
     for feature in [
         Feature("playwright", "Playwright",
-                "Playwright spec generation skill and the e2e test suite.", True),
+                "Playwright spec generation skill and the e2e test suite.", True, "core"),
         Feature("github_actions", "GitHub Actions",
-                "CI workflow (Python tests, optional Playwright and Slack jobs).", True),
+                "CI workflow (Python tests, optional Playwright and Slack jobs).", True, "core"),
         Feature("jira", "Jira",
-                "Import a Jira issue as a requirement for the QA agent.", False),
+                "Import a Jira issue as a requirement for the QA agent.", False, "integrations"),
         Feature("azure_devops", "Azure DevOps",
-                "Import an Azure DevOps work item as a requirement.", False),
+                "Import an Azure DevOps work item as a requirement.", False, "integrations"),
         Feature("slack", "Slack",
-                "Send QA agent summaries and CI alerts to Slack.", False),
+                "Send QA agent summaries and CI alerts to Slack.", False, "integrations"),
         Feature("figma", "Figma",
-                "Read Figma file structure to inform UI test design.", False),
+                "Read Figma file structure to inform UI test design.", False, "integrations"),
         Feature("testrail", "TestRail",
-                "Push approved test cases to TestRail (add_case).", False),
+                "Push approved test cases to TestRail (add_case).", False, "integrations"),
         Feature("zephyr", "Zephyr Scale",
-                "Push approved test cases to Zephyr Scale.", False),
+                "Push approved test cases to Zephyr Scale.", False, "integrations"),
         Feature("xray", "Xray",
-                "Push approved test cases to Xray (test import).", False),
+                "Push approved test cases to Xray (test import).", False, "integrations"),
         Feature("llm_openai", "LLM: OpenAI",
-                "OpenAI / OpenAI-compatible LLM provider.", True),
+                "OpenAI / OpenAI-compatible LLM provider.", True, "llm_providers"),
         Feature("llm_anthropic", "LLM: Anthropic Claude",
-                "Anthropic Claude LLM provider.", False),
+                "Anthropic Claude LLM provider.", False, "llm_providers"),
         Feature("llm_azure_foundry", "LLM: Microsoft Foundry",
-                "Microsoft Foundry / Azure OpenAI LLM provider.", False),
+                "Microsoft Foundry / Azure OpenAI LLM provider.", False, "llm_providers"),
         Feature("llm_bedrock", "LLM: Amazon Bedrock",
-                "Amazon Bedrock LLM provider.", False),
+                "Amazon Bedrock LLM provider.", False, "llm_providers"),
         Feature("llm_github_models", "LLM: GitHub Models",
-                "GitHub Models inference API (GitHub token, models:read).", False),
+                "GitHub Models inference API (GitHub token, models:read).", False, "llm_providers"),
         Feature("persistence", "Persistence",
                 "Save projects, runs and test cases to SQLite with an "
-                "edit/approve review workflow.", True),
+                "edit/approve review workflow.", True, "core"),
         Feature("openapi", "OpenAPI input",
                 "Generate API test cases + Playwright API suite from an "
-                "OpenAPI 3.x JSON spec.", True),
+                "OpenAPI 3.x JSON spec.", True, "quality_skills"),
         Feature("analytics", "Flaky-test analytics",
                 "Ingest Playwright JSON reports; flakiness scoring, "
-                "failure clusters and pass-rate trends.", True),
+                "failure clusters and pass-rate trends.", True, "quality_skills"),
         Feature("accessibility", "Accessibility testing",
-                "WCAG/axe-core accessibility skill and e2e @a11y spec.", True),
+                "WCAG/axe-core accessibility skill and e2e @a11y spec.", True, "quality_skills"),
         Feature("visual_regression", "Visual regression",
-                "Playwright screenshot visual-regression skill/spec.", True),
+                "Playwright screenshot visual-regression skill/spec.", True, "quality_skills"),
         Feature("k6", "Performance testing (k6)",
-                "k6 load-test script generation skill.", True),
+                "k6 load-test script generation skill.", True, "quality_skills"),
         Feature("auth", "API-key authentication",
                 "Require X-API-Key (QA_AGENT_API_KEY) on API routes; "
                 "health and the static shell stay public. Off by "
-                "default for the zero-config local demo.", False),
+                "default for the zero-config local demo.", False, "platform_security"),
         Feature("rate_limit", "Rate limiting",
                 "Per-client-IP request limit on API routes "
                 "(QA_AGENT_RATE_LIMIT per window). In-memory, "
-                "single-instance.", False),
+                "single-instance.", False, "platform_security"),
         Feature("audit_log", "Audit log",
                 "Record mutating API actions (no bodies/secrets) to "
-                "SQLite with bounded retention; GET /api/audit.", True),
+                "SQLite with bounded retention; GET /api/audit.", True, "platform_security"),
         Feature("metrics", "Metrics",
                 "In-memory request counters at GET /api/metrics "
-                "(single-instance).", True),
+                "(single-instance).", True, "platform_security"),
         Feature("security_headers", "Security headers",
                 "X-Content-Type-Options, X-Frame-Options and "
-                "Referrer-Policy response headers.", True),
+                "Referrer-Policy response headers.", True, "platform_security"),
         Feature("astryx_frontend", "Astryx frontend",
                 "Serve the React + Astryx design-system frontend "
-                "(frontend/dist) instead of the vanilla frontend.", True),
+                "(frontend/dist) instead of the vanilla frontend.", True, "core"),
     ]
 }
+
+# Logical groups for the Settings UI, in display order. Every feature
+# belongs to exactly one group; the frontends render one section per
+# group from this metadata (exposed additively via GET /api/features).
+FEATURE_GROUPS: list[dict] = [
+    {"name": "core", "title": "Core",
+     "description": "The app itself: frontend, storage, automation and CI."},
+    {"name": "llm_providers", "title": "LLM providers",
+     "description": "Optional AI providers for generation. With none "
+                    "configured, the offline engine is used."},
+    {"name": "integrations", "title": "Integrations",
+     "description": "External tools. Off by default; enabling one also "
+                    "needs its credentials in environment variables."},
+    {"name": "quality_skills", "title": "Quality skills",
+     "description": "Specialist QA skills the agent can run."},
+    {"name": "platform_security", "title": "Platform & security",
+     "description": "Authentication, rate limiting, audit, metrics and "
+                    "response hardening for deployed instances."},
+]
 
 _runtime_overrides: dict[str, bool] = {}
 
@@ -149,6 +169,7 @@ def feature_status() -> list[dict]:
             "name": feature.name,
             "title": feature.title,
             "description": feature.description,
+            "group": feature.group,
             "enabled": is_enabled(feature.name),
             "env_var": feature.env_var,
             "default": feature.default,

@@ -20,6 +20,11 @@ shipped dark, enabled per environment, and switched off instantly.
 | Metrics | `FEATURE_METRICS` | on | Request counters at `GET /api/metrics`; in-memory |
 | Security headers | `FEATURE_SECURITY_HEADERS` | on | nosniff / frame-options / referrer-policy headers |
 
+In the Settings UI the toggles are grouped logically — Core, LLM
+providers, Integrations, Quality skills, Platform & security — from
+group metadata in `app/features.py`, exposed via `GET /api/features`
+(`groups` plus a `group` field per feature).
+
 Toggle resolution: runtime override (`POST /api/features/{name}`, also in
 the web UI) → environment variable → built-in default. External
 integrations default to **off** and still need credentials after enabling.

@@ -7,19 +7,29 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
+  <div class="shell">
+  <aside class="sidebar" aria-label="Primary">
+    <div class="brand"><span class="logo" aria-hidden="true">✓</span>
+      <div><strong>AI QA Agent</strong><small>Test design, automated</small></div>
+    </div>
+    <nav class="nav">
+      <button type="button" data-nav="generate" class="active">Generate</button>
+      <button type="button" data-nav="openapi">OpenAPI</button>
+      <button type="button" data-nav="analytics">Analytics</button>
+      <button type="button" data-nav="history">History</button>
+      <button type="button" data-nav="settings">Settings</button>
+    </nav>
+    <span id="engineBadge" class="badge">Checking engine…</span>
+  </aside>
+  <div class="content">
   <header class="topbar">
     <div>
       <h1>AI QA Agent</h1>
       <p>Turn a requirement into reviewed test cases, coverage analysis and Playwright automation.</p>
     </div>
-    <span id="engineBadge" class="badge">Checking engine…</span>
-    <label>API key (only if auth is on)
-      <input id="apiKey" data-testid="api-key" type="password"
-        autocomplete="off" placeholder="X-API-Key" />
-    </label>
   </header>
 
-  <main class="layout">
+  <main class="layout" data-view="generate">
     <section class="panel" aria-labelledby="inputHeading">
       <h2 id="inputHeading">Requirement</h2>
       <label>Feature name
@@ -50,57 +60,9 @@
         boundary values, coverage review, Playwright generation and more.</p>
       <p id="status" class="status" role="status"></p>
 
-      <fieldset data-testid="openapi-panel">
-        <legend>OpenAPI input</legend>
-        <label>OpenAPI 3.x spec (JSON)
-          <textarea id="openapiSpec" data-testid="openapi-spec" rows="6"
-            placeholder='{"openapi": "3.0.3", "info": {"title": "Users API", "version": "1.0.0"}, "paths": {…}}'></textarea>
-        </label>
-        <div class="actions">
-          <button id="openapiBtn" data-testid="openapi-btn" type="button">Generate API tests from OpenAPI</button>
-        </div>
-        <p class="hint">Generates API contract cases + a Playwright API suite
-          (<code>FEATURE_OPENAPI</code>). JSON only — convert YAML first
-          (e.g. fetch <code>/openapi.json</code>).</p>
-      </fieldset>
-
       <label>Reviewer name (for approve/reject)
         <input id="reviewer" type="text" placeholder="e.g. Md" />
       </label>
-
-      <fieldset data-testid="analytics-panel">
-        <legend>Flaky-test analytics</legend>
-        <label>Playwright JSON report
-          <textarea id="analyticsReport" data-testid="analytics-report" rows="5"
-            placeholder='{"suites": […]}  (npx playwright test --reporter=json)'></textarea>
-        </label>
-        <label>Run label
-          <input id="analyticsLabel" type="text" placeholder="e.g. ci-123" />
-        </label>
-        <div class="actions">
-          <button id="analyticsBtn" data-testid="analytics-btn" type="button">Ingest report</button>
-          <button id="analyticsRefreshBtn" type="button">Refresh analytics</button>
-        </div>
-        <div id="analytics" class="features">No analytics loaded yet.</div>
-        <p class="hint">Flakiness scores, quarantine candidates and failure
-          clusters (<code>FEATURE_ANALYTICS</code>).</p>
-      </fieldset>
-
-      <fieldset data-testid="history-panel">
-        <legend>Saved run history</legend>
-        <div id="history" class="features">Loading…</div>
-        <p class="hint">Runs auto-save to SQLite when persistence is on
-          (<code>FEATURE_PERSISTENCE</code>). Click a run to reload its cases.</p>
-      </fieldset>
-
-      <fieldset data-testid="features-panel">
-        <legend>Feature toggles &amp; integrations</legend>
-        <div id="features" class="features">Loading…</div>
-        <p class="hint">External integrations are off by default. Toggling here
-          applies at runtime; use <code>FEATURE_*</code> environment variables
-          to persist. Credentials are configured separately — see
-          <code>docs/INTEGRATIONS.md</code>.</p>
-      </fieldset>
     </section>
 
     <section class="panel" aria-labelledby="resultsHeading">
@@ -132,6 +94,64 @@
     </section>
   </main>
 
+  <section class="panel view" data-view="openapi" hidden><h2>OpenAPI</h2>
+      <fieldset data-testid="openapi-panel">
+        <legend>OpenAPI input</legend>
+        <label>OpenAPI 3.x spec (JSON)
+          <textarea id="openapiSpec" data-testid="openapi-spec" rows="6"
+            placeholder='{"openapi": "3.0.3", "info": {"title": "Users API", "version": "1.0.0"}, "paths": {…}}'></textarea>
+        </label>
+        <div class="actions">
+          <button id="openapiBtn" data-testid="openapi-btn" type="button">Generate API tests from OpenAPI</button>
+        </div>
+        <p class="hint">Generates API contract cases + a Playwright API suite
+          (<code>FEATURE_OPENAPI</code>). JSON only — convert YAML first
+          (e.g. fetch <code>/openapi.json</code>).</p>
+      </fieldset>
+</section>
+  <section class="panel view" data-view="analytics" hidden><h2>Analytics</h2>
+      <fieldset data-testid="analytics-panel">
+        <legend>Flaky-test analytics</legend>
+        <label>Playwright JSON report
+          <textarea id="analyticsReport" data-testid="analytics-report" rows="5"
+            placeholder='{"suites": […]}  (npx playwright test --reporter=json)'></textarea>
+        </label>
+        <label>Run label
+          <input id="analyticsLabel" type="text" placeholder="e.g. ci-123" />
+        </label>
+        <div class="actions">
+          <button id="analyticsBtn" data-testid="analytics-btn" type="button">Ingest report</button>
+          <button id="analyticsRefreshBtn" type="button">Refresh analytics</button>
+        </div>
+        <div id="analytics" class="features">No analytics loaded yet.</div>
+        <p class="hint">Flakiness scores, quarantine candidates and failure
+          clusters (<code>FEATURE_ANALYTICS</code>).</p>
+      </fieldset>
+</section>
+  <section class="panel view" data-view="history" hidden><h2>History</h2>
+      <fieldset data-testid="history-panel">
+        <legend>Saved run history</legend>
+        <div id="history" class="features">Loading…</div>
+        <p class="hint">Runs auto-save to SQLite when persistence is on
+          (<code>FEATURE_PERSISTENCE</code>). Click a run to reload its cases.</p>
+      </fieldset>
+</section>
+  <section class="panel view" data-view="settings" hidden><h2>Settings</h2>
+    <label>API key (only if auth is on)
+      <input id="apiKey" data-testid="api-key" type="password"
+        autocomplete="off" placeholder="X-API-Key" />
+    </label>
+      <fieldset data-testid="features-panel">
+        <legend>Feature toggles</legend>
+        <div id="features" class="features">Loading…</div>
+        <p class="hint">External integrations are off by default. Toggling here
+          applies at runtime; use <code>FEATURE_*</code> environment variables
+          to persist. Credentials are configured separately — see
+          <code>docs/INTEGRATIONS.md</code>.</p>
+      </fieldset>
+</section>
+
+  </div></div>
   <footer>Built for QA engineers: review every generated case before adding it to your suite.</footer>
   <script src="/static/app.js"></script>
 </body>
