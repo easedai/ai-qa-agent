@@ -88,3 +88,12 @@ def test_profile_name_defaults_reviewer_and_executed_by():
         f"/api/cases/{case['db_id']}",
         json={"status": "approved", "reviewer": "Someone Else"}).json()
     assert explicit["reviewer"] == "Someone Else"
+
+
+def test_profile_accepts_legacy_timezone_alias():
+    # Browsers may report Asia/Calcutta; it must normalise, not fail.
+    resp = client.put("/api/profile", json={
+        "name": "Md", "role": "QA Lead", "designation": "",
+        "timezone": "Asia/Calcutta", "email": ""})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["timezone"] == "Asia/Kolkata"

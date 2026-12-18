@@ -1071,6 +1071,25 @@ class ProfileRequest(BaseModel):
     def _valid_timezone(cls, value: str) -> str:
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+        # Browsers may report legacy IANA aliases (e.g. Asia/Calcutta)
+        # that minimal tz databases do not ship; normalise to the
+        # canonical name instead of rejecting the profile save.
+        aliases = {
+            "Asia/Calcutta": "Asia/Kolkata",
+            "Asia/Saigon": "Asia/Ho_Chi_Minh",
+            "Asia/Rangoon": "Asia/Yangon",
+            "Asia/Katmandu": "Asia/Kathmandu",
+            "Europe/Kiev": "Europe/Kyiv",
+            "America/Godthab": "America/Nuuk",
+            "US/Eastern": "America/New_York",
+            "US/Central": "America/Chicago",
+            "US/Mountain": "America/Denver",
+            "US/Pacific": "America/Los_Angeles",
+            "GMT": "UTC",
+            "Etc/GMT": "UTC",
+            "Etc/UTC": "UTC",
+        }
+        value = aliases.get(value.strip(), value.strip())
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError, KeyError) as exc:
