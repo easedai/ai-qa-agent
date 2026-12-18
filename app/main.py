@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import analytics, storage
 from .agent import QAAgent, list_skills
+from .duplicates import DEFAULT_THRESHOLD, find_duplicates
 from .features import feature_status, is_enabled, set_runtime_override
 from .generator import TEST_TYPES, generate
 from .integrations import INTEGRATION_CLIENTS, IntegrationNotConfigured
@@ -74,6 +75,10 @@ class AgentRunRequest(GenerateRequest):
         default=None,
         description="Optional OpenAPI 3.x spec (object or JSON string) "
                     "for the openapi_testing skill.",
+    )
+    existing_cases: list[dict] = Field(
+        default_factory=list,
+        description="Optional existing suite for duplicate_detection.",
     )
     code_under_review: str = Field(
         default="",
@@ -185,6 +190,7 @@ def run_agent(payload: AgentRunRequest) -> dict:
             code_under_review=payload.code_under_review,
             failure_log=payload.failure_log,
             openapi_spec=payload.openapi_spec,
+            existing_cases=payload.existing_cases,
             requested_skills=skills,
         )
     except ValueError as exc:
@@ -328,6 +334,78 @@ def slack_notify(payload: SlackNotifyRequest) -> dict:
 @app.post("/api/integrations/figma/file")
 def figma_file(payload: FigmaFileRequest) -> dict:
     return _integration_client("figma").file_summary(payload.file_key)
+
+class DuplicatesRequest(BaseModel):
+    test_cases: list[dict] = Field(default_factory=list)
+    existing: list[dict] | None = Field(
+        default=None,
+        description="Existing suite to compare against; omit and pass "
+                    "project_id to compare with saved project cases.",
+    )
+    project_id: int | None = None
+    threshold: float = Field(default=DEFAULT_THRESHOLD, ge=0.1, le=1.0)
+
+
+@app.post("/api/cases/duplicates")
+def case_duplicates(payload: DuplicatesRequest) -> dict:
+    """Duplicate/near-duplicate pairs within a set and vs an existing suite."""
+    existing = payload.existing
+    if existing is None and payload.project_id is not None:
+        _require_persistence()
+        if storage.get_project(payload.project_id) is None:
+            raise HTTPException(status_code=404, detail="Project not found.")
+        existing = storage.list_project_cases(payload.project_id)
+    return find_duplicates(payload.test_cases, existing=existing,
+                           threshold=payload.threshold)
+
+
+class PushCasesRequest(BaseModel):
+    test_cases: list[dict] = Field(default_factory=list)
+    run_id: int | None = Field(
+        default=None,
+        description="Saved run to push from; only approved cases are "
+                    "pushed unless include_draft is true.",
+    )
+    include_draft: bool = False
+
+
+def _cases_to_push(payload: PushCasesRequest) -> list[dict]:
+    if payload.run_id is None:
+        if not payload.test_cases:
+            raise HTTPException(
+                status_code=422,
+                detail="Provide test_cases or run_id.")
+        return payload.test_cases
+    _require_persistence()
+    run = storage.get_run(payload.run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Run not found.")
+    allowed = {"approved", "draft"} if payload.include_draft else {"approved"}
+    cases = [case for case in run["test_cases"]
+             if case.get("status", "draft") in allowed]
+    if not cases:
+        raise HTTPException(
+            status_code=422,
+            detail="No approved cases in this run to push"
+                   + ("." if payload.include_draft
+                      else " (approve cases first, or set include_draft)."))
+    return cases
+
+
+@app.post("/api/integrations/testrail/push")
+def testrail_push(payload: PushCasesRequest) -> dict:
+    return _integration_client("testrail").push_cases(_cases_to_push(payload))
+
+
+@app.post("/api/integrations/zephyr/push")
+def zephyr_push(payload: PushCasesRequest) -> dict:
+    return _integration_client("zephyr").push_cases(_cases_to_push(payload))
+
+
+@app.post("/api/integrations/xray/push")
+def xray_push(payload: PushCasesRequest) -> dict:
+    return _integration_client("xray").push_cases(_cases_to_push(payload))
+
 
 
 

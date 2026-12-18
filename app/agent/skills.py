@@ -18,6 +18,8 @@ import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
+from ..duplicates import find_duplicates
+
 
 @dataclass
 class AgentContext:
@@ -34,6 +36,8 @@ class AgentContext:
     failure_log: str = ""
     # Optional OpenAPI 3.x spec (dict or JSON string) for openapi_testing.
     openapi_spec: dict | str | None = None
+    # Optional existing suite for duplicate_detection.
+    existing_cases: list[dict] = field(default_factory=list)
     # Filled in by the orchestrator once test cases exist.
     test_cases: list[dict] = field(default_factory=list)
     # Artefacts produced by earlier skills, keyed by skill name, so
@@ -865,6 +869,25 @@ def openapi_testing(ctx: AgentContext) -> SkillResult:
     )
 
 
+def duplicate_detection(ctx: AgentContext) -> SkillResult:
+    """Flag duplicate/near-duplicate cases within the set and vs existing."""
+    result = find_duplicates(ctx.test_cases, existing=ctx.existing_cases)
+    pairs = result["duplicate_pairs"]
+    findings = [
+        f"{pair['left_title']!r} ~ {pair['right_title']!r} "
+        f"(score {pair['score']}, {pair['source']}): {pair['recommendation']}"
+        for pair in pairs[:10]
+    ] or ["No duplicate or near-duplicate cases above the similarity threshold."]
+    return SkillResult(
+        "duplicate_detection",
+        f"{len(pairs)} duplicate/near-duplicate pair(s) across "
+        f"{result['checked']} case(s)"
+        + (f" vs {result['existing_checked']} existing." if ctx.existing_cases else "."),
+        findings=findings,
+        artefacts=result,
+    )
+
+
 SKILLS: dict[str, Skill] = {
     skill.name: skill
     for skill in [
@@ -934,5 +957,10 @@ SKILLS: dict[str, Skill] = {
               "Summarises ingested Playwright results: flakiness scores, "
               "quarantine candidates, failure clusters and trends.",
               flaky_analysis),
+        Skill("duplicate_detection", "Duplicate detection",
+              "Token-similarity duplicate/near-duplicate detection within "
+              "the generated set and against an existing suite, with "
+              "merge/keep recommendations.",
+              duplicate_detection),
     ]
 }

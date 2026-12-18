@@ -402,6 +402,44 @@ async function exportCases(format) {
   URL.revokeObjectURL(link.href);
 }
 
+async function pushCases(integration) {
+  if (!current.test_cases.length) {
+    $("status").textContent = "Generate test cases before pushing.";
+    return;
+  }
+  const body = current.run_id
+    ? { run_id: current.run_id }
+    : { test_cases: current.test_cases };
+  const response = await fetch(`/api/integrations/${integration}/push`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  $("status").textContent = response.ok
+    ? `Pushed ${data.pushed} case(s) to ${integration}.`
+    : `Push to ${integration} failed: ${data.detail || response.status}`;
+}
+
+async function checkDuplicates() {
+  if (!current.test_cases.length) {
+    $("status").textContent = "Generate test cases before checking duplicates.";
+    return;
+  }
+  const response = await fetch("/api/cases/duplicates", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      test_cases: current.test_cases,
+      project_id: current.project_id || null,
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  $("status").textContent = response.ok
+    ? `Duplicate check: ${data.duplicate_count} duplicate/near-duplicate pair(s) found.`
+    : `Duplicate check failed: ${data.detail || response.status}`;
+}
+
 function loadSample() {
   $("feature").value = SAMPLE.feature;
   $("requirement").value = SAMPLE.requirement;
@@ -456,6 +494,9 @@ $("analyticsRefreshBtn").addEventListener("click", loadAnalytics);
 $("sampleBtn").addEventListener("click", loadSample);
 document.querySelectorAll("[data-export]").forEach((button) =>
   button.addEventListener("click", () => exportCases(button.dataset.export)));
+document.querySelectorAll("[data-push]").forEach((button) =>
+  button.addEventListener("click", () => pushCases(button.dataset.push)));
+$("duplicatesBtn").addEventListener("click", checkDuplicates);
 ["search", "typeFilter", "priorityFilter"].forEach((id) =>
   $(id).addEventListener("input", render));
 

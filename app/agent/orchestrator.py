@@ -23,7 +23,8 @@ from .skills import SKILLS, AgentContext, SkillResult
 
 # Skills that only make sense once test cases exist; the planner always
 # schedules them after the generation step.
-_POST_GENERATION_SKILLS = ("coverage_review", "playwright_planner",
+_POST_GENERATION_SKILLS = ("coverage_review", "duplicate_detection",
+                          "playwright_planner",
                           "playwright_generation",
                           "test_code_review", "security_review",
                           "performance_review")
@@ -64,6 +65,9 @@ _GOAL_HINTS = {
     "heal": "playwright_healer",
     "failure": "failure_analysis",
     "flaky": "flaky_analysis",
+    "duplicate": "duplicate_detection",
+    "dedupe": "duplicate_detection",
+    "dedup": "duplicate_detection",
     "analytics": "flaky_analysis",
     "quarantine": "flaky_analysis",
     "triage": "failure_analysis",
@@ -123,6 +127,7 @@ class QAAgent:
             test_types: list[str] | None = None, max_cases: int = 20,
             engine: str = "auto", code_under_review: str = "",
             failure_log: str = "", openapi_spec: dict | str | None = None,
+            existing_cases: list[dict] | None = None,
             requested_skills: list[str] | None = None) -> AgentResult:
         plan = self.plan(goal, requested_skills)
         ctx = AgentContext(
@@ -131,6 +136,7 @@ class QAAgent:
             test_types=test_types or [], max_cases=max_cases, engine=engine,
             code_under_review=code_under_review, failure_log=failure_log,
             openapi_spec=openapi_spec,
+            existing_cases=existing_cases or [],
         )
 
         trace: list[TraceStep] = []

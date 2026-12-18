@@ -7,6 +7,9 @@ from .clients import (
     IntegrationNotConfigured,
     JiraClient,
     SlackClient,
+    TestRailClient,
+    XrayClient,
+    ZephyrClient,
 )
 
 __all__ = [
@@ -16,4 +19,7 @@ __all__ = [
     "IntegrationNotConfigured",
     "JiraClient",
     "SlackClient",
+    "TestRailClient",
+    "XrayClient",
+    "ZephyrClient",
 ]

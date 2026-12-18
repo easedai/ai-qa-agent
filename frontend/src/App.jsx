@@ -338,6 +338,44 @@ export default function App() {
       await response.text(), 'text/plain');
   }
 
+  async function pushCases(integration) {
+    if (!current.test_cases.length) {
+      setStatus('Generate test cases before pushing.');
+      return;
+    }
+    const body = current.run_id
+      ? {run_id: current.run_id}
+      : {test_cases: current.test_cases};
+    const response = await fetch(`/api/integrations/${integration}/push`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    setStatus(response.ok
+      ? `Pushed ${data.pushed} case(s) to ${integration}.`
+      : `Push to ${integration} failed: ${data.detail || response.status}`);
+  }
+
+  async function checkDuplicates() {
+    if (!current.test_cases.length) {
+      setStatus('Generate test cases before checking duplicates.');
+      return;
+    }
+    const response = await fetch('/api/cases/duplicates', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        test_cases: current.test_cases,
+        project_id: current.project_id || null,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    setStatus(response.ok
+      ? `Duplicate check: ${data.duplicate_count} duplicate/near-duplicate pair(s) found.`
+      : `Duplicate check failed: ${data.detail || response.status}`);
+  }
+
   async function toggleFeature(name, enabled) {
     await fetch(`/api/features/${name}`, {
       method: 'POST',
@@ -553,6 +591,14 @@ export default function App() {
                 onClick={() => exportCases('markdown')} />
               <Button label="Export JSON" variant="secondary" size="sm"
                 onClick={() => exportCases('json')} />
+              <Button label="Push to TestRail" variant="secondary" size="sm"
+                onClick={() => pushCases('testrail')} />
+              <Button label="Push to Zephyr" variant="secondary" size="sm"
+                onClick={() => pushCases('zephyr')} />
+              <Button label="Push to Xray" variant="secondary" size="sm"
+                onClick={() => pushCases('xray')} />
+              <Button label="Check duplicates" variant="secondary" size="sm"
+                onClick={checkDuplicates} />
             </HStack>
           </HStack>
 

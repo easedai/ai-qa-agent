@@ -33,7 +33,7 @@ offline engine instead of erroring.
   to SQLite (`FEATURE_PERSISTENCE`, on by default); history panel in both
   UIs, edit/approve/reject cases with reviewer and version tracking
 - Last generated set is also restored from local storage
-- **QA agent with 18 skills** — requirement analysis, equivalence
+- **QA agent with 19 skills** — requirement analysis, equivalence
   partitioning, boundary value analysis, decision tables, test-data
   generation, API/security checks, coverage review, coding-standards /
   code-review / security / performance review, **failure analysis**, and
@@ -62,6 +62,12 @@ offline engine instead of erroring.
   import, Slack notifications and Figma file summaries, each behind its
   own `FEATURE_*` toggle and off by default
   (see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md))
+- **Test-management export + duplicate detection** — push approved cases
+  to TestRail, Zephyr Scale or Xray (each toggled, off by default,
+  credentials via env; mocked-HTTP verified, ADR-0014), and check
+  duplicate/near-duplicate cases within a set or against a saved
+  project suite (`POST /api/cases/duplicates`, `duplicate_detection`
+  skill) before pushing
 - **Multi-provider LLM** — OpenAI, Anthropic Claude, Microsoft Foundry /
   Azure OpenAI and Amazon Bedrock, each behind its own feature toggle
 - REST API with interactive docs at `/docs`
@@ -163,6 +169,11 @@ curl -X POST http://127.0.0.1:8000/api/generate \
 - `POST /api/integrations/azure-devops/import` — import a work item (`FEATURE_AZURE_DEVOPS`)
 - `POST /api/integrations/slack/notify` — send a Slack message (`FEATURE_SLACK`)
 - `POST /api/integrations/figma/file` — Figma file summary (`FEATURE_FIGMA`)
+- `POST /api/integrations/testrail/push` / `zephyr/push` / `xray/push` —
+  push `{test_cases}` or approved cases from `{run_id}` (`include_draft`
+  optional); toggles `FEATURE_TESTRAIL` / `FEATURE_ZEPHYR` / `FEATURE_XRAY`
+- `POST /api/cases/duplicates` — duplicate pairs within `{test_cases}` and
+  vs `{existing}` or saved `{project_id}` cases
 - `POST /api/openapi/generate` — API contract cases + Playwright API
   suite from an OpenAPI 3.x JSON spec (`FEATURE_OPENAPI`; persists as
   `kind=openapi` when persistence is on)
@@ -235,7 +246,7 @@ docs/
   AGENT.md         Agent architecture and skill catalogue
   INTEGRATIONS.md  Feature toggles and integration setup
   LLM_PROVIDERS.md OpenAI, Claude, Microsoft Foundry, Bedrock
-  adr/             Architecture Decision Records (0001-0013)
+  adr/             Architecture Decision Records (0001-0014)
 examples/
   sample_requirement.md
   sample_output.json

@@ -11,6 +11,9 @@ shipped dark, enabled per environment, and switched off instantly.
 | Azure DevOps | `FEATURE_AZURE_DEVOPS` | off | Import a work item as a requirement |
 | Slack | `FEATURE_SLACK` | off | Send summaries/alerts to Slack |
 | Figma | `FEATURE_FIGMA` | off | Read Figma file structure for UI test design |
+| TestRail | `FEATURE_TESTRAIL` | off | Push approved cases to TestRail |
+| Zephyr Scale | `FEATURE_ZEPHYR` | off | Push approved cases to Zephyr Scale |
+| Xray | `FEATURE_XRAY` | off | Push approved cases to Xray |
 
 Toggle resolution: runtime override (`POST /api/features/{name}`, also in
 the web UI) → environment variable → built-in default. External
@@ -116,6 +119,57 @@ FIGMA_ACCESS_TOKEN=...    # Figma personal access token
 curl -X POST http://127.0.0.1:8000/api/integrations/figma/file \
   -H "Content-Type: application/json" -d '{"file_key": "abc123..."}'
 # -> file name, pages, frames and a UI-test hint for the agent
+```
+
+## Test-management push: TestRail / Zephyr Scale / Xray
+
+Push generated cases into the suite of record. Each integration is
+toggled separately, defaults off, and reads credentials from the
+environment only. Verified against mocked HTTP transports — live use
+needs your own account.
+
+```bash
+# TestRail
+FEATURE_TESTRAIL=true
+TESTRAIL_BASE_URL=https://your-domain.testrail.io
+TESTRAIL_EMAIL=you@example.com
+TESTRAIL_API_KEY=...
+TESTRAIL_PROJECT_ID=1
+TESTRAIL_SECTION_ID=        # optional; defaults to the first section
+
+# Zephyr Scale
+FEATURE_ZEPHYR=true
+ZEPHYR_BASE_URL=https://api.zephyrscale.smartbear.com/v2
+ZEPHYR_API_TOKEN=...
+ZEPHYR_PROJECT_KEY=QA
+
+# Xray
+FEATURE_XRAY=true
+XRAY_BASE_URL=https://xray.cloud.getxray.app
+XRAY_CLIENT_ID=...
+XRAY_CLIENT_SECRET=...
+XRAY_PROJECT_KEY=QA
+```
+
+```bash
+# Push approved cases from a saved run (drafts excluded unless include_draft)
+curl -X POST http://127.0.0.1:8000/api/integrations/testrail/push \
+  -H "Content-Type: application/json" -d '{"run_id": 3}'
+curl -X POST http://127.0.0.1:8000/api/integrations/zephyr/push \
+  -H "Content-Type: application/json" -d '{"run_id": 3, "include_draft": true}'
+# Or push an ad-hoc set
+curl -X POST http://127.0.0.1:8000/api/integrations/xray/push \
+  -H "Content-Type: application/json" -d '{"test_cases": [...]}'
+```
+
+Rejected cases never push. Push is create-only — re-pushing creates new
+external cases, so run the duplicate check first:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/cases/duplicates \
+  -H "Content-Type: application/json" \
+  -d '{"test_cases": [...], "project_id": 1}'
+# -> duplicate/near-duplicate pairs with similarity score + recommendation
 ```
 
 ## Security notes

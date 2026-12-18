@@ -317,6 +317,17 @@ def get_run(run_id: int) -> dict | None:
     return _run_dict(row, cases=[_case_dict(case) for case in case_rows])
 
 
+def list_project_cases(project_id: int, limit: int = 500) -> list[dict]:
+    """All saved cases for a project (duplicate detection vs existing suite)."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT c.* FROM test_cases c JOIN runs r ON r.id = c.run_id "
+            "WHERE r.project_id = ? ORDER BY c.id DESC LIMIT ?",
+            (project_id, max(1, min(limit, 2000))),
+        ).fetchall()
+    return [_case_dict(row) for row in rows]
+
+
 def update_case(case_id: int, fields: dict) -> dict | None:
     """Edit a saved case (fields and/or status/reviewer); bumps version."""
     updates = {key: value for key, value in fields.items()

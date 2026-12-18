@@ -62,6 +62,7 @@ def test_features_and_integrations_endpoints():
     features = client.get("/api/features").json()["features"]
     assert {f["name"] for f in features} == {
         "playwright", "github_actions", "jira", "azure_devops", "slack", "figma",
+        "testrail", "zephyr", "xray",
         "llm_openai", "llm_anthropic", "llm_azure_foundry", "llm_bedrock", "llm_github_models",
         "persistence", "openapi", "analytics", "astryx_frontend"}
 
@@ -70,7 +71,8 @@ def test_features_and_integrations_endpoints():
     assert client.post("/api/features/nope", json={"enabled": True}).status_code == 404
 
     integrations = client.get("/api/integrations").json()["integrations"]
-    assert {i["name"] for i in integrations} == {"jira", "azure_devops", "slack", "figma"}
+    assert {i["name"] for i in integrations} == {
+        "jira", "azure_devops", "slack", "figma", "testrail", "zephyr", "xray"}
     assert all("configured" in i for i in integrations)
 
 
